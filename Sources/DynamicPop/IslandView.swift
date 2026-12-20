@@ -834,7 +834,7 @@ struct AIRow: View {
                     Text(tool.name)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text(tool.state.label)
+                    Text(tool.state.isBusy && tool.count > 2 ? "\(tool.count) running" : tool.state.label)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(tool.state.color)
                 }

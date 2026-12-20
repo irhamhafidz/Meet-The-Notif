@@ -434,30 +434,58 @@ final class AppModel: ObservableObject {
 
     // MARK: - AI status
 
-    @discardableResult
-    func updateAI(id: String, state: AIState, detail: String?, room: String? = nil) -> Bool {
-        guard let idx = ai.firstIndex(where: { $0.id == id }) else { return false }
-        let previous = ai[idx].state
-        ai[idx].state = state
-        if let detail { ai[idx].detail = detail }
-        if state == .thinking, let detail, !detail.isEmpty { ai[idx].task = detail }
-        if state == .thinking, let room, !room.isEmpty { ai[idx].room = room }
-        ai[idx].updated = Date()
+    /// Status per tool and per session. The card shows one summary; each finished task notifies with its own room.
+    private var aiSessions: [String: [String: AISession]] = [:]
+    private static let aiSessionMemory: TimeInterval = 2 * 3600
 
-        // Completion and "needs action" both notify once, on the transition into that state.
+    @discardableResult
+    func updateAI(id: String, state: AIState, detail: String?, room: String? = nil, session: String? = nil) -> Bool {
+        guard let idx = ai.firstIndex(where: { $0.id == id }) else { return false }
+        let now = Date()
+        let key = (session?.isEmpty == false) ? session! : "default"
+        var sessions = aiSessions[id] ?? [:]
+        let previous = sessions[key]?.state ?? .idle
+        var record = sessions[key] ?? AISession(state: .idle, task: "", room: "", updated: now)
+        record.state = state
+        record.updated = now
+        if state == .thinking {
+            // A new prompt starts a new task in this session.
+            record.task = detail ?? ""
+            if let room, !room.isEmpty { record.room = room }
+        }
+        sessions[key] = record
+        // Forget finished sessions after a while, so the list stays small.
+        sessions = sessions.filter { $0.value.state.isBusy || $0.value.state == .needsAction
+            || now.timeIntervalSince($0.value.updated) < Self.aiSessionMemory }
+        aiSessions[id] = sessions
+        refreshAI(idx)
+
+        // Completion and "needs action" both notify once per session, on the transition into that state.
         if (state == .done || state == .needsAction) && previous != state {
-            let tool = ai[idx]
-            // Only a detail sent with this update is shown. The stored detail can be a leftover like "Ready".
             let fallback = state == .done ? "Task finished" : "Needs your action"
-            let text = [detail, tool.task].compactMap { $0 }.first { !$0.isEmpty } ?? fallback
-            // The title shows the tool and the room, e.g. "Codex · Lanjutkan pengujian".
-            let room = tool.room.isEmpty ? tool.name : tool.room
-            let title = room == tool.name ? tool.name : "\(tool.name) · \(room)"
-            let item = NotifItem(app: tool.name, bundleID: nil, conversation: room,
+            let text = [detail, record.task].compactMap { $0 }.first { !$0.isEmpty } ?? fallback
+            let toolName = ai[idx].name
+            let room = record.room.isEmpty ? toolName : record.room
+            let title = room == toolName ? toolName : "\(toolName) · \(room)"
+            let item = NotifItem(app: toolName, bundleID: nil, conversation: room,
                                  sender: title, text: text, kind: .ai)
             addNotification(item, popupOnly: true)
         }
         return true
+    }
+
+    /// The card shows the most urgent session: needs action, then a running one, then the latest finished one.
+    private func refreshAI(_ idx: Int) {
+        let sessions = Array((aiSessions[ai[idx].id] ?? [:]).values)
+        let attention = sessions.filter { $0.state == .needsAction }
+        let busy = sessions.filter { $0.state.isBusy }
+        let latest = { (list: [AISession]) in list.max { $0.updated < $1.updated } }
+        let pick = latest(attention) ?? latest(busy) ?? latest(sessions)
+        ai[idx].state = pick?.state ?? .idle
+        ai[idx].task = pick?.task ?? ""
+        ai[idx].room = pick?.room ?? ""
+        ai[idx].count = busy.count
+        ai[idx].updated = Date()
     }
 
     // MARK: - Media (demo state; wire to a real source later)

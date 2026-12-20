@@ -53,6 +53,16 @@ struct AITool: Identifiable, Equatable {
     var room: String = ""
     /// The app's bundle id, so its own icon is shown.
     var bundleID: String? = nil
+    /// How many sessions of this tool are thinking or running. Shown as a count when there are more than two.
+    var count: Int = 0
+}
+
+/// One task (one Claude or Codex session) of an AI tool.
+struct AISession: Equatable {
+    var state: AIState
+    var task: String
+    var room: String
+    var updated: Date
 }
 
 struct MediaState: Equatable {

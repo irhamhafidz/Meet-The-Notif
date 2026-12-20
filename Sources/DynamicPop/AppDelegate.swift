@@ -57,7 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return (400, "need tool and state")
             }
             return model.updateAI(id: tool, state: state, detail: q["detail"].map { Self.clip($0, 120) },
-                                  room: q["room"].map { Self.clip($0, 80) })
+                                  room: q["room"].map { Self.clip($0, 80) },
+                                  session: q["session"].map { Self.clip($0, 80) })
                 ? (200, "ok") : (404, "unknown tool")
 
         case "/media":
