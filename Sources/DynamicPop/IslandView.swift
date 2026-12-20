@@ -378,6 +378,7 @@ struct GroupCard: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            GlassButton(title: "Mark all as read") { model.markGroupRead(group.id) }
             Image(systemName: "chevron.right")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))

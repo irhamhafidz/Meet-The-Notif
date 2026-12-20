@@ -345,6 +345,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// "Mark as read all" on a group card: marks every message in that group read and closes them.
+    func markGroupRead(_ key: String) {
+        let ids = items.filter { $0.groupKey == key && !$0.isRead }.map(\.id)
+        guard !ids.isEmpty else { return }
+        ids.forEach { removeBubble($0) }
+        fadeOut(ids) { [weak self] in
+            self?.items.removeAll { ids.contains($0.id) }
+        }
+    }
+
     func clearAll() {
         let ids = visibleItems.map(\.id)
         fadeOut(ids) { [weak self] in
