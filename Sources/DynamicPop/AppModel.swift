@@ -127,6 +127,15 @@ final class AppModel: ObservableObject {
 
     var rightAIVisible: Bool { mode == .expanded && aiPlacement == .rightPanel && aiOpen }
 
+    /// Island size factor for a display. A 1920-point-wide display is 1.0; wider ones get a bigger island, within limits.
+    static let scaleBaseWidth: CGFloat = 1920
+
+    func uiScale(for display: CGDirectDisplayID) -> CGFloat {
+        let width = CGDisplayBounds(display).width
+        guard width > 0 else { return 1 }
+        return min(max(width / AppModel.scaleBaseWidth, 0.8), 1.4)
+    }
+
     /// Opens or closes the AI column with the same animation as the island's size, so both move together.
     func setAIOpen(_ open: Bool) {
         withAnimation(.easeInOut(duration: IslandController.animDuration)) { aiOpen = open }

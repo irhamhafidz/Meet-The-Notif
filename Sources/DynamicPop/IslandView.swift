@@ -48,6 +48,7 @@ struct IslandView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .scaleEffect(displayID.map { model.uiScale(for: $0) } ?? 1, anchor: .top)
         .animation(.easeInOut(duration: IslandController.animDuration), value: mode)
         // Idle size changes are bubble pop-ups, which use the faster duration; open/close keep animDuration.
         .animation(.easeInOut(duration: mode == .idle ? AppModel.bubbleDuration : IslandController.animDuration),

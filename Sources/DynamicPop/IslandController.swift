@@ -236,9 +236,12 @@ final class IslandController {
 
         let screen = slot.screen
         if expanded { model.maxHeight = screen.frame.height * 0.5 }
-        let size = model.size(mode: expanded ? (mode ?? model.mode) : .idle,
+        let base = model.size(mode: expanded ? (mode ?? model.mode) : .idle,
                               showAll: showAll ?? model.showAll,
                               bubbleCount: count)
+        // The island is drawn at this display's scale, so the window is scaled the same way.
+        let scale = model.uiScale(for: slot.displayID)
+        let size = CGSize(width: base.width * scale, height: base.height * scale)
         // Always centred on the display. The AI column widens the island on both sides.
         let islandX = screen.frame.midX - size.width / 2
         let top = screen.visibleFrame.maxY - topGap
