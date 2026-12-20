@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func buildStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "RevTif")
+        item.button?.image = MenuBarIcon.image()
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
