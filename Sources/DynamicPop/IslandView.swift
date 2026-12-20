@@ -858,6 +858,7 @@ struct MonitorRow: View {
                  value: stats.battery ?? 0,
                  label: stats.battery.map { "\(Int($0 * 100))%" } ?? "—")
             PrivacyStatus(stats: stats)
+            KeyboardBacklightButton()
             BatteryCard(stats: stats)
         }
         .padding(.horizontal, 16)
