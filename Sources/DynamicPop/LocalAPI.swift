@@ -46,7 +46,11 @@ final class LocalAPI {
                     result = (403, "forbidden")
                 } else if parts.count >= 2, let comps = URLComponents(string: "http://127.0.0.1" + String(parts[1])) {
                     var query: [String: String] = [:]
-                    for item in comps.queryItems ?? [] { query[item.name] = item.value ?? "" }
+                    // Form-encoded values write a space as "+", which URLComponents leaves as "+". A real plus
+                    // sign is sent as %2B, so turning "+" into a space is safe.
+                    for item in comps.queryItems ?? [] {
+                        query[item.name] = (item.value ?? "").replacingOccurrences(of: "+", with: " ")
+                    }
                     // Connections run on the main queue, so we are on the main actor here.
                     let path = comps.path
                     result = MainActor.assumeIsolated { handler(path, query) }
