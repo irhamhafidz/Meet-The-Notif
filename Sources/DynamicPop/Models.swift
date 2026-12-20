@@ -51,6 +51,8 @@ struct AITool: Identifiable, Equatable {
     var task: String = ""
     /// The room (project folder) the task runs in. Used as the conversation name of finish notifications.
     var room: String = ""
+    /// The app's bundle id, so its own icon is shown.
+    var bundleID: String? = nil
 }
 
 struct MediaState: Equatable {

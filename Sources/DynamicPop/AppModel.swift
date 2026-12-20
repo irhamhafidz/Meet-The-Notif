@@ -93,11 +93,11 @@ final class AppModel: ObservableObject {
         let now = Date()
         ai = [
             AITool(id: "codex", name: "Codex", symbol: "terminal", state: .idle,
-                   detail: "Ready", updated: now),
+                   detail: "Ready", updated: now, bundleID: "com.openai.codex"),
             AITool(id: "claude", name: "Claude", symbol: "sparkles", state: .idle,
-                   detail: "Ready", updated: now),
+                   detail: "Ready", updated: now, bundleID: "com.anthropic.claudefordesktop"),
             AITool(id: "t3", name: "T3 Code", symbol: "square.stack.3d.up", state: .idle,
-                   detail: "Ready", updated: now),
+                   detail: "Ready", updated: now, bundleID: "com.t3tools.t3code"),
         ]
         startStats()
     }

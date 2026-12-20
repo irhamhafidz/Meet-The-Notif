@@ -828,11 +828,7 @@ struct AIRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: tool.symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.12)))
+            AppIconView(bundleID: tool.bundleID, symbol: tool.symbol, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(tool.name)
@@ -842,10 +838,6 @@ struct AIRow: View {
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(tool.state.color)
                 }
-                Text(tool.detail)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
             }
             Spacer(minLength: 0)
             PulseDot(color: tool.state.color, active: tool.state.isBusy)
