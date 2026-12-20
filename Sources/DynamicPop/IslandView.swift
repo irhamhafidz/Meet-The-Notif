@@ -215,7 +215,9 @@ struct ExpandedView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(spacing: 0) {
-                PlayerRow(model: model)
+                if model.media != nil {
+                    PlayerRow(model: model)
+                }
                 Header(model: model)
                 if model.monitorOpen {
                     MonitorRow(stats: model.stats)

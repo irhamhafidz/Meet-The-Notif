@@ -101,10 +101,13 @@ final class AppModel: ObservableObject {
     // MARK: - Derived layout
 
     var aiPlacement: AIPlacement {
-        // With no media, the AI button takes the player row. "Notifications only" hides it.
-        if media == nil { return emptyLayout == .notifOnly ? .hidden : .rightPanel }
+        // No media: the player row goes away and the AI activity list sits in the notifications.
+        if media == nil { return emptyLayout == .notifOnly ? .hidden : .inline }
         return .rightPanel
     }
+
+    /// The player row only takes space while something is playing.
+    var playerRowH: CGFloat { media == nil ? 0 : AppModel.playerH }
 
     var rightAIVisible: Bool { mode == .expanded && aiPlacement == .rightPanel && aiOpen }
 
@@ -112,7 +115,7 @@ final class AppModel: ObservableObject {
 
     /// Max height of the scrollable notification list so the whole island stays within 25% of the display.
     var listMax: CGFloat {
-        max(80, maxHeight - AppModel.headerH - AppModel.playerH - monitorRowH - AppModel.bottomPad)
+        max(80, maxHeight - AppModel.headerH - playerRowH - monitorRowH - AppModel.bottomPad)
     }
 
     /// The list always fills the space under the player, so the open island runs down to its cap
@@ -122,7 +125,7 @@ final class AppModel: ObservableObject {
 
     /// Show all off = the island shrinks to header + player (+ monitor) and the list is clipped away.
     func expandedHeight(showAll: Bool) -> CGFloat {
-        AppModel.headerH + AppModel.playerH + monitorRowH + AppModel.bottomPad + (showAll ? listDisplay : 0)
+        AppModel.headerH + playerRowH + monitorRowH + AppModel.bottomPad + (showAll ? listDisplay : 0)
     }
 
     var islandSize: CGSize { size(mode: mode, showAll: showAll, bubbleCount: bubbles.count) }
