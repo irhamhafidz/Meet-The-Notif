@@ -33,21 +33,60 @@ enum KeyboardBacklight {
     }
 }
 
-/// Ring in the monitor row, like CPU and Memory: full when the keyboard backlight is on, empty when off.
-/// Tapping it toggles the backlight. Reads the level each time it is drawn, so it follows the keyboard keys too.
-/// No @State: the toolchain here has no SwiftUI macros.
-struct KeyboardBacklightButton: View {
-    var body: some View {
+/// Keeps the backlight state for the ring. Re-reads it every few seconds, so changes made with the keyboard keys show too.
+final class BacklightModel: ObservableObject {
+    static let shared = BacklightModel()
+
+    @Published private(set) var on = false
+    @Published private(set) var available = false
+    private var timer: Timer?
+
+    private init() {
+        refresh()
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
+    func refresh() {
         let level = KeyboardBacklight.level()
-        let on = (level ?? 0) > 0
+        available = level != nil
+        on = (level ?? 0) > 0
+    }
+
+    func toggle() {
+        guard available else { return }
+        let next = !on
+        KeyboardBacklight.set(next ? 1 : 0)
+        on = next
+    }
+}
+
+/// Ring in the monitor row with the keyboard icon in the middle. Green and full when the backlight is on,
+/// empty and dim when it is off. Tapping it toggles the backlight; the ring animates between the two.
+struct KeyboardBacklightButton: View {
+    @ObservedObject private var model = BacklightModel.shared
+
+    var body: some View {
         Button {
-            let next: Float = (KeyboardBacklight.level() ?? 0) > 0 ? 0 : 1
-            KeyboardBacklight.set(next)
+            model.toggle()
         } label: {
-            Ring(title: "Backlight", value: on ? 1 : 0, label: on ? "On" : "Off")
+            ZStack {
+                Circle().stroke(.white.opacity(0.12), lineWidth: 5)
+                Circle()
+                    .trim(from: 0, to: model.on ? 1 : 0)
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.easeInOut(duration: 0.6), value: model.on)
+                Image(systemName: model.on ? "keyboard.fill" : "keyboard")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(model.on ? Theme.accent : .white.opacity(0.45))
+                    .animation(.easeInOut(duration: 0.3), value: model.on)
+            }
+            .frame(width: 46, height: 46)
         }
         .buttonStyle(.plain)
-        .disabled(level == nil)
+        .disabled(!model.available)
         .help("Keyboard backlight")
     }
 }
