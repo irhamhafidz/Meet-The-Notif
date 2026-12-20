@@ -33,8 +33,9 @@ enum KeyboardBacklight {
     }
 }
 
-/// Button in the monitor row: turns the keyboard backlight on or off. Reads the level each time it is drawn,
-/// so it follows changes made with the keyboard keys too. No @State: the toolchain here has no SwiftUI macros.
+/// Ring in the monitor row, like CPU and Memory: full when the keyboard backlight is on, empty when off.
+/// Tapping it toggles the backlight. Reads the level each time it is drawn, so it follows the keyboard keys too.
+/// No @State: the toolchain here has no SwiftUI macros.
 struct KeyboardBacklightButton: View {
     var body: some View {
         let level = KeyboardBacklight.level()
@@ -43,21 +44,7 @@ struct KeyboardBacklightButton: View {
             let next: Float = (KeyboardBacklight.level() ?? 0) > 0 ? 0 : 1
             KeyboardBacklight.set(next)
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: on ? "keyboard.fill" : "keyboard")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(on ? Theme.accent : .white.opacity(0.7))
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(.white.opacity(on ? 0.16 : 0.08)))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Keyboard")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
-                    Text(level == nil ? "Not available" : (on ? "Backlight On" : "Backlight Off"))
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(on ? Theme.accent : .white.opacity(0.5))
-                }
-            }
+            Ring(title: "Backlight", value: on ? 1 : 0, label: on ? "On" : "Off")
         }
         .buttonStyle(.plain)
         .disabled(level == nil)
