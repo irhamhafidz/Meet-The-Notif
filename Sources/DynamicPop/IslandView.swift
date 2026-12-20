@@ -477,9 +477,12 @@ struct PlayerRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            PlayerCard(model: model)
-            if model.aiPlacement == .rightPanel {
-                AIButton(model: model)
+            if model.media == nil {
+                // Nothing playing: the AI button fills the row.
+                if model.aiPlacement == .rightPanel { AIButton(model: model, fullWidth: true) }
+            } else {
+                PlayerCard(model: model)
+                if model.aiPlacement == .rightPanel { AIButton(model: model) }
             }
         }
         .padding(.horizontal, 16)
@@ -682,35 +685,43 @@ enum ArtworkCache {
 /// Square button at the far right of the player row: opens and closes the AI column.
 struct AIButton: View {
     @ObservedObject var model: AppModel
+    /// Fills the whole player row (used when nothing is playing) instead of a square.
+    var fullWidth = false
 
     var body: some View {
         Button {
             model.aiOpen.toggle()
         } label: {
             let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            VStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(
-                        LinearGradient(colors: [Theme.warm, Theme.accent], startPoint: .top, endPoint: .bottom)
-                    )
-                Text("AI")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .tracking(0.8)
-                    .foregroundStyle(.white)
-                HStack(spacing: 4) {
-                    Text("\(model.busyCount)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(Theme.accent))
-                    Image(systemName: model.aiOpen ? "chevron.left" : "chevron.right")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.6))
+            Group {
+                if fullWidth {
+                    HStack(spacing: 12) {
+                        icon
+                        Text("AI")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .tracking(0.8)
+                            .foregroundStyle(.white)
+                        busyBadge
+                        Spacer(minLength: 0)
+                        chevron
+                    }
+                    .padding(.horizontal, 18)
+                    .frame(maxWidth: .infinity, minHeight: AppModel.playerCardH, maxHeight: AppModel.playerCardH)
+                } else {
+                    VStack(spacing: 6) {
+                        icon
+                        Text("AI")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .tracking(0.8)
+                            .foregroundStyle(.white)
+                        HStack(spacing: 4) {
+                            busyBadge
+                            chevron
+                        }
+                    }
+                    .frame(width: AppModel.playerCardH, height: AppModel.playerCardH)
                 }
             }
-            .frame(width: AppModel.playerCardH, height: AppModel.playerCardH)
             .background(
                 shape.fill(LinearGradient(
                     colors: [.white.opacity(model.aiOpen ? 0.22 : 0.13), .white.opacity(0.04)],
@@ -726,6 +737,30 @@ struct AIButton: View {
             .shadow(color: Theme.accent.opacity(model.busyCount > 0 ? 0.25 : 0), radius: 10)
         }
         .buttonStyle(.plain)
+        .frame(maxWidth: fullWidth ? .infinity : nil)
+    }
+
+    private var icon: some View {
+        Image(systemName: "sparkles")
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(
+                LinearGradient(colors: [Theme.warm, Theme.accent], startPoint: .top, endPoint: .bottom)
+            )
+    }
+
+    private var busyBadge: some View {
+        Text("\(model.busyCount)")
+            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(Capsule().fill(Theme.accent))
+    }
+
+    private var chevron: some View {
+        Image(systemName: model.aiOpen ? "chevron.left" : "chevron.right")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(.white.opacity(0.6))
     }
 }
 

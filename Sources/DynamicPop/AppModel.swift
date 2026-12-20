@@ -78,6 +78,7 @@ final class AppModel: ObservableObject {
     /// 0 = above 10%, 1 = at or below 10% alert sent, 2 = at or below 5% alert sent. Resets on charger.
     private var lowStage = 0
     private var browserTimer: Timer?
+    private var browserTick = 0
 
     init() {
         let now = Date()
@@ -100,9 +101,9 @@ final class AppModel: ObservableObject {
     // MARK: - Derived layout
 
     var aiPlacement: AIPlacement {
-        if media != nil || emptyLayout == .aiRight { return .rightPanel }
-        if emptyLayout == .aiInMain { return .inline }
-        return .hidden
+        // With no media, the AI button takes the player row. "Notifications only" hides it.
+        if media == nil { return emptyLayout == .notifOnly ? .hidden : .rightPanel }
+        return .rightPanel
     }
 
     var rightAIVisible: Bool { mode == .expanded && aiPlacement == .rightPanel && aiOpen }
@@ -435,6 +436,7 @@ final class AppModel: ObservableObject {
     // MARK: - Browser sync
 
     private var browserBusy = false
+    private var idleReads = 0
     private var lastBrowserError: String?
 
     /// Reads what macOS reports as Now Playing (title, position, length, play state, artwork) into the player.
@@ -446,7 +448,16 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.browserBusy = false
             self.media?.muted = SystemAudio.isMuted()   // the system can change mute outside the island
-            if let state { self.applyMedia(state) }
+            if let state {
+                self.idleReads = 0
+                self.applyMedia(state)
+            } else {
+                // Nothing reported. Wait a few reads (about 1.5 s) so a tab switch doesn't flicker the card.
+                self.idleReads += 1
+                if self.idleReads >= 3, self.media != nil, Date() >= self.controlHoldUntil {
+                    self.media = nil
+                }
+            }
         }
     }
 
@@ -519,9 +530,11 @@ final class AppModel: ObservableObject {
         media?.muted = SystemAudio.isMuted()
     }
 
-    /// Polls the browser once a second while the island is open, so the bar follows the real video.
+    /// Polls Now Playing twice a second while the island is open, and once a second while it is closed,
+    /// so a track change shows up at once when the island opens.
     func pollBrowser() {
-        guard mode == .expanded else { return }
+        browserTick += 1
+        if mode != .expanded && browserTick % 2 != 0 { return }
         syncFromBrowser()
     }
 
@@ -544,8 +557,8 @@ final class AppModel: ObservableObject {
             // Timers scheduled on the main run loop fire on the main actor.
             MainActor.assumeIsolated { self?.refreshStats() }
         }
-        // Each poll starts an osascript process, so it runs at 2 s. PlayerCard fills in the time between polls.
-        browserTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        // Each poll starts a helper process (about 150 ms). Ticks every 0.5 s; pollBrowser decides the rate.
+        browserTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pollBrowser() }
         }
     }
