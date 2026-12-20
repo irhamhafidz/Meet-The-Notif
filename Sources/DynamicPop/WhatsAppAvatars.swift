@@ -49,6 +49,13 @@ enum WhatsAppAvatars {
             jidsByName[key(name), default: []].append(lid)
         }
 
+        // People who aren't saved contacts only have a push name.
+        for row in rows("ChatStorage.sqlite", "SELECT ZPUSHNAME, ZJID FROM ZWAPROFILEPUSHNAME WHERE ZPUSHNAME IS NOT NULL") {
+            guard let name = row[0], let jid = row[1] else { continue }
+            jidsByName[key(name), default: []].append(jid)
+        }
+        NSLog("WAAvatar debug: names=%d pictures=%d", jidsByName.count, pictureByJID.count)
+
         var result: [String: String] = [:]
         for (name, jids) in jidsByName {
             if let file = jids.lazy.compactMap({ pictureByJID[$0] }).first { result[name] = file }
@@ -56,19 +63,23 @@ enum WhatsAppAvatars {
         return result
     }
 
-    /// Lowercased, trimmed, without the invisible direction marks WhatsApp puts in names.
+    /// Lowercased and trimmed, without the invisible marks WhatsApp puts in names, the emoji
+    /// variation selector, and the "~" it adds in front of people who aren't saved contacts.
     private static func key(_ name: String) -> String {
-        name.replacingOccurrences(of: "\u{200E}", with: "")
-            .replacingOccurrences(of: "\u{200F}", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
+        var k = name
+        for mark in ["\u{200E}", "\u{200F}", "\u{FE0F}"] { k = k.replacingOccurrences(of: mark, with: "") }
+        k = k.trimmingCharacters(in: .whitespacesAndNewlines)
+        if k.hasPrefix("~") { k.removeFirst() }
+        return k.trimmingCharacters(in: .whitespaces).lowercased()
     }
 
     /// Runs a read-only query against one of WhatsApp's databases. Empty on any error.
     private static func rows(_ file: String, _ sql: String) -> [[String?]] {
         var db: OpaquePointer?
         let url = "file:" + folder + "/" + file + "?mode=ro"
-        guard sqlite3_open_v2(url, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK, let db else {
+        let rc = sqlite3_open_v2(url, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
+        guard rc == SQLITE_OK, let db else {
+            NSLog("WAAvatar debug: open %@ failed rc=%d", file, rc)
             sqlite3_close(db)
             return []
         }

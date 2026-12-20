@@ -159,12 +159,15 @@ final class NotificationCenterReader {
         guard !(title.isEmpty && body.isEmpty && subtitle.isEmpty) else { return nil }
 
         let app = appName(for: identifier)
-        let text = body.isEmpty ? subtitle : body
-        let conversation = title.isEmpty ? app : title
+        let sender = title.isEmpty ? app : title
+        // WhatsApp puts the group name in `subt` for group messages; `titl` is then the person who wrote it.
+        let group = subtitle.isEmpty ? nil : subtitle
+        let conversation = group ?? sender
+        let text = group == nil ? (body.isEmpty ? subtitle : body) : body
         let date = delivered > 0 ? Date(timeIntervalSince1970: delivered + Self.coreDataEpoch) : Date()
 
         return NotifItem(app: app, bundleID: identifier, conversation: conversation,
-                         sender: conversation, text: text, date: date, kind: .message)
+                         sender: sender, text: text, date: date, kind: .message, group: group)
     }
 
     private func appName(for identifier: String?) -> String {
@@ -186,7 +189,10 @@ final class NotificationCenterReader {
     /// Removes the left-to-right/right-to-left marks WhatsApp puts in front of names.
     private static func clean(_ value: String?) -> String {
         guard let value else { return "" }
-        let scalars = value.unicodeScalars.filter { $0 != "\u{200E}" && $0 != "\u{200F}" }
+        // U+202F is the narrow no-break space WhatsApp puts after the "~" of unsaved contacts.
+        let scalars = value.unicodeScalars
+            .filter { $0 != "\u{200E}" && $0 != "\u{200F}" }
+            .map { $0 == "\u{202F}" ? " " as Unicode.Scalar : $0 }
         return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
