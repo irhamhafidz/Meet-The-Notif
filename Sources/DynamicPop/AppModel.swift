@@ -52,7 +52,6 @@ final class AppModel: ObservableObject {
     @Published var listNatural: CGFloat = 0
 
     /// Sample thumbnail cropped from the reference screenshot (project Resources folder).
-    static let sampleArtworkPath: String? = nil   // demo artwork is off; the player shows its placeholder
 
     // Not published on purpose: the controller writes it while laying out the panel.
     var maxHeight: CGFloat = 300
@@ -81,20 +80,16 @@ final class AppModel: ObservableObject {
     private var browserTick = 0
 
     init() {
+        // Starts empty: no sample notifications, no sample media, AI tools idle until a hook reports.
         let now = Date()
         ai = [
             AITool(id: "codex", name: "Codex", symbol: "terminal", state: .idle,
                    detail: "Ready", updated: now),
-            AITool(id: "claude", name: "Claude", symbol: "sparkles", state: .thinking,
-                   detail: "Refactoring auth module", updated: now),
-            AITool(id: "t3", name: "T3 Code", symbol: "square.stack.3d.up", state: .running,
-                   detail: "Running tests 3/8", updated: now),
+            AITool(id: "claude", name: "Claude", symbol: "sparkles", state: .idle,
+                   detail: "Ready", updated: now),
+            AITool(id: "t3", name: "T3 Code", symbol: "square.stack.3d.up", state: .idle,
+                   detail: "Ready", updated: now),
         ]
-        // Times are in seconds: 28:40 elapsed of 52:26 (shown as 28.40 and -23.46).
-        media = MediaState(title: "KEJAR SETORAN - SA", artist: "Tuah Kreasi", app: "YouTube",
-                           playing: true, elapsed: 1720, duration: 3146,
-                           artworkPath: AppModel.sampleArtworkPath)
-        seedNotifications()
         startStats()
     }
 
@@ -639,31 +634,4 @@ final class AppModel: ObservableObject {
         addNotification(item, popupOnly: popupOnly)
     }
 
-    // MARK: - Seed data (sample content for the mockup)
-
-    private func seedNotifications() {
-        let now = Date()
-        func msg(_ app: String, _ bundle: String?, _ conv: String, _ sender: String,
-                 _ text: String, minutesAgo: Double) -> NotifItem {
-            var item = NotifItem(app: app, bundleID: bundle, conversation: conv,
-                                 sender: sender, text: text)
-            item.date = now.addingTimeInterval(-minutesAgo * 60)
-            return item
-        }
-        let wa = "net.whatsapp.WhatsApp"
-        items = [
-            msg("WhatsApp", wa, "Project Team", "Rina", "Bisa cek draft ini?", minutesAgo: 1),
-            msg("WhatsApp", wa, "Project Team", "Dimas", "Oke, gue cek sore", minutesAgo: 2),
-            msg("WhatsApp", wa, "Project Team", "Rina", "Udah gue share di folder", minutesAgo: 3),
-            msg("WhatsApp", wa, "Project Team", "Sari", "Meeting jam 3 jadi kan?", minutesAgo: 4),
-            msg("WhatsApp", wa, "Project Team", "Dimas", "Pake Figma aja ya", minutesAgo: 5),
-            msg("WhatsApp", wa, "Project Team", "Rina", "Feedback-nya di komen", minutesAgo: 6),
-            msg("WhatsApp", wa, "Mama", "Mama", "udah makan belum?", minutesAgo: 8),
-            msg("Slack", "com.tinyspeck.slackmacgap", "#design-review", "Nadia",
-                "Figma-nya udah di-share ya", minutesAgo: 12),
-            msg("Mail", "com.apple.mail", "Mail", "Finance", "Invoice Q4 sudah dikirim", minutesAgo: 15),
-            msg("System Settings", "com.apple.systempreferences", "System Settings",
-                "Software Update", "Update 26.2.1 tersedia", minutesAgo: 30),
-        ]
-    }
 }
