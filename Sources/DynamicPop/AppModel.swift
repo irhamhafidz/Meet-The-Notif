@@ -279,6 +279,9 @@ final class AppModel: ObservableObject {
 
     /// Shows a system notification once, whether it came from the banner or from the database.
     private func ingestSystemNotification(_ item: NotifItem, fromBanner: Bool = false) {
+        // Codex sends its own system notification (thread name as title, reply as body). Its status
+        // already comes from the hooks, so skip it here to avoid a duplicate card.
+        if item.bundleID == "com.openai.codex" || item.app == "Codex" { return }
         let now = Date()
         recentSystemKeys = recentSystemKeys.filter { now.timeIntervalSince($0.value) < Self.systemDedupeWindow }
         seenSystemKeys = seenSystemKeys.filter { now.timeIntervalSince($0.value) < Self.seenMemory }
