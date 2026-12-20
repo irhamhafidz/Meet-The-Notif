@@ -427,23 +427,22 @@ struct NotifCard: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(.white.opacity(0.8))
                     .lineLimit(2)
+            }
+            VStack(alignment: .trailing, spacing: 6) {
+                IconButton(symbol: "xmark") { model.clear(item.id) }
                 if item.supportsMarkRead {
-                    HStack {
-                        Spacer()
-                        if showingRead {
-                            Text("Read")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundStyle(.black)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 3)
-                                .background(Capsule().fill(Theme.accent))
-                        } else {
-                            GlassButton(title: "Mark as read") { model.markRead(item.id) }
-                        }
+                    if showingRead {
+                        Text("Read")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Theme.accent))
+                    } else {
+                        GlassButton(title: "Mark as read") { model.markRead(item.id) }
                     }
                 }
             }
-            IconButton(symbol: "xmark") { model.clear(item.id) }
         }
         .padding(14)
         .padding(.leading, indented ? 14 : 0)
