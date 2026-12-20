@@ -1,6 +1,6 @@
 import AppKit
 
-/// The RevTif menu bar glyph: a bar, a dot, and a down arrow, on a 22 pt grid.
+/// The PeekDown menu bar glyph: a bar, a dot, and a down arrow, on a 22 pt grid.
 /// Drawn in code so it stays sharp at any scale. It is a template image, so macOS tints it
 /// for light and dark menu bars.
 enum MenuBarIcon {
@@ -35,7 +35,7 @@ enum MenuBarIcon {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "RevTif"
+        image.accessibilityDescription = "PeekDown"
         return image
     }
 }

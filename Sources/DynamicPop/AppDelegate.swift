@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return self.route(path, query)
         }
         if api == nil {
-            NSLog("RevTif: could not bind 127.0.0.1:47831 (already running?)")
+            NSLog("PeekDown: could not bind 127.0.0.1:47831 (already running?)")
         }
     }
 
@@ -124,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         add(menu, "Clear all notifications") { [weak self] in self?.model.clearAll() }
 
-        let quit = NSMenuItem(title: "Quit RevTif", action: #selector(NSApplication.terminate(_:)),
+        let quit = NSMenuItem(title: "Quit PeekDown", action: #selector(NSApplication.terminate(_:)),
                               keyEquivalent: "q")
         menu.addItem(quit)
     }

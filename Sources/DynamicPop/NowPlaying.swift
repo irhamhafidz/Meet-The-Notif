@@ -81,7 +81,7 @@ enum NowPlaying {
         let digest = SHA256.hash(data: Data(title.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        let dir = caches.appendingPathComponent("RevTif", isDirectory: true)
+        let dir = caches.appendingPathComponent("PeekDown", isDirectory: true)
         let file = dir.appendingPathComponent("art-\(digest).jpg")
         if !FileManager.default.fileExists(atPath: file.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -3,7 +3,7 @@ import AppKit
 import SQLite3
 
 /// Reads new notifications from the Notification Center database (usernoted), so WhatsApp and other
-/// apps show up in RevTif. Needs Full Disk Access for RevTif.
+/// apps show up in PeekDown. Needs Full Disk Access for PeekDown.
 ///
 /// The schema is private and not documented by Apple. On each row, `data` is a binary plist whose
 /// `req` dict holds `titl` (sender/title), `body` (text) and optionally `subt`.
@@ -12,7 +12,7 @@ final class NotificationCenterReader {
     private static let dbPath = NSHomeDirectory() + "/Library/Group Containers/group.com.apple.usernoted/db2/db"
     /// Core Data timestamps count from 2001-01-01.
     private static let coreDataEpoch: TimeInterval = 978_307_200
-    private static let ownBundleID = "local.revtif"
+    private static let ownBundleID = "local.peekdown"
     private static let batchLimit = 100
 
     private let onNew: (NotifItem) -> Void
@@ -50,7 +50,7 @@ final class NotificationCenterReader {
             sqlite3_close(handle)
             if !warnedNoAccess {
                 warnedNoAccess = true
-                NSLog("RevTif: cannot open the Notification Center database. Grant Full Disk Access to RevTif.")
+                NSLog("PeekDown: cannot open the Notification Center database. Grant Full Disk Access to PeekDown.")
             }
             return
         }

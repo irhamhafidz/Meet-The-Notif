@@ -483,7 +483,7 @@ final class AppModel: ObservableObject {
         if result == "none" { return }
         if result.hasPrefix("error") {
             if result != lastBrowserError {
-                NSLog("RevTif browser control: %@", result)
+                NSLog("PeekDown browser control: %@", result)
                 lastBrowserError = result
             }
             return

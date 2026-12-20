@@ -69,7 +69,7 @@ final class DNDWatcher {
             try process.run()
             stream = process
         } catch {
-            NSLog("RevTif: could not follow Do Not Disturb: %@", error.localizedDescription)
+            NSLog("PeekDown: could not follow Do Not Disturb: %@", error.localizedDescription)
         }
     }
 

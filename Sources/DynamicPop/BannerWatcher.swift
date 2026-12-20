@@ -4,7 +4,7 @@ import ApplicationServices
 /// Reads Notification Center banners from the Accessibility tree as soon as they appear.
 /// Much faster than the notification database, which is written a few seconds after delivery.
 ///
-/// Needs Accessibility permission for RevTif. The layout is private: a banner is a group inside the
+/// Needs Accessibility permission for PeekDown. The layout is private: a banner is a group inside the
 /// "Notification Center" window whose description reads "App, Title, Body", with the title and body as
 /// static text children. If macOS changes that layout, this watcher stops finding banners.
 @MainActor
@@ -30,7 +30,7 @@ final class BannerWatcher {
         // Asks the user once; shows the system prompt that points to the Accessibility settings.
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         if !AXIsProcessTrustedWithOptions(options) {
-            NSLog("RevTif: Accessibility permission is off, so banners are read from the database only.")
+            NSLog("PeekDown: Accessibility permission is off, so banners are read from the database only.")
         }
         // Fallback tick in case an event is missed; the observer does most of the work.
         timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
