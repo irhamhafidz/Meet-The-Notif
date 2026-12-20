@@ -130,19 +130,14 @@ struct BubbleStack: View {
     var body: some View {
         VStack(spacing: 6) {
             ForEach(model.bubbles) { item in
-                HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     BubbleView(item: item)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        IconButton(symbol: "xmark") { model.clearBubble(item) }
-                        if item.supportsMarkRead {
-                            GlassButton(title: "Mark as read") { model.markBubbleRead(item) }
-                        }
-                        Text(NotifTime.label(item))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.white.opacity(0.45))
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
+                    // Push notifications are plain: no close button, no Mark as read. Just the time.
+                    Text(NotifTime.label(item))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .lineLimit(1)
+                        .fixedSize()
                 }
                 .padding(.trailing, 10)
                 .frame(height: 62)
