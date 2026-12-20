@@ -432,7 +432,10 @@ struct NotifCard: View {
                     .lineLimit(2)
             }
             VStack(alignment: .trailing, spacing: 6) {
-                IconButton(symbol: "xmark") { model.clear(item.id) }
+                // Cards inside a group don't get their own X: the group's Clear and Mark as read cover them.
+                if !indented {
+                    IconButton(symbol: "xmark") { model.clear(item.id) }
+                }
                 Text(NotifTime.label(item))
                     .font(.system(size: 10))
                     .foregroundStyle(.white.opacity(0.45))
