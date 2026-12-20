@@ -1100,10 +1100,20 @@ struct ItemAvatar: View {
                 AppIconView(bundleID: item.bundleID, symbol: "bubble.left.fill", size: size * 0.44)
                     .offset(x: 3, y: 3)
             }
+        } else if item.kind == .ai {
+            // Same sparkle and colour as the AI pill in the island.
+            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+                .fill(.white.opacity(0.14))
+                .frame(width: size, height: size)
+                .overlay(
+                    Image(systemName: item.symbol ?? "sparkles")
+                        .font(.system(size: size * 0.5, weight: .semibold))
+                        .foregroundStyle(
+                            LinearGradient(colors: [Theme.warm, Theme.accent], startPoint: .top, endPoint: .bottom)
+                        )
+                )
         } else {
-            AppIconView(bundleID: item.bundleID,
-                        symbol: item.symbol ?? (item.kind == .ai ? "sparkles" : "app.fill"),
-                        size: size)
+            AppIconView(bundleID: item.bundleID, symbol: item.symbol ?? "app.fill", size: size)
         }
     }
 }
