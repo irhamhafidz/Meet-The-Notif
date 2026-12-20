@@ -1,0 +1,101 @@
+import SwiftUI
+import AppKit
+
+enum Theme {
+    static let accent = Color(red: 0.36, green: 0.92, blue: 0.67)
+    static let warm = Color(red: 1.0, green: 0.80, blue: 0.62)
+
+    static func avatarColor(for name: String) -> Color {
+        let palette: [Color] = [.teal, .indigo, .pink, .orange, .purple, .mint, .blue]
+        let hash = name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
+        return palette[abs(hash) % palette.count]
+    }
+}
+
+enum AIState: String {
+    case idle, thinking, running, done, error
+    case needsAction = "needs_action"
+
+    var label: String {
+        switch self {
+        case .idle: return "Idle"
+        case .thinking: return "Thinking"
+        case .running: return "Running"
+        case .done: return "Done"
+        case .error: return "Error"
+        case .needsAction: return "Needs action"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .idle: return .white.opacity(0.35)
+        case .thinking: return .orange
+        case .running, .done: return Theme.accent
+        case .error: return .red
+        case .needsAction: return .yellow
+        }
+    }
+
+    var isBusy: Bool { self == .thinking || self == .running }
+}
+
+struct AITool: Identifiable, Equatable {
+    let id: String          // "codex", "claude", "t3"
+    let name: String
+    let symbol: String
+    var state: AIState
+    var detail: String
+    var updated: Date
+}
+
+struct MediaState: Equatable {
+    var title: String
+    var artist: String
+    var app: String
+    var playing: Bool
+    var elapsed: Double = 0          // seconds, as of `updated`
+    var duration: Double = 0         // seconds, 0 when unknown
+    var artworkPath: String? = nil   // image file path or http(s) URL (e.g. a video thumbnail)
+    var muted = false
+    var updated = Date()
+}
+
+struct NotifItem: Identifiable, Equatable {
+    enum Kind: Equatable { case message, system, ai }
+
+    let id = UUID()
+    var app: String
+    var bundleID: String? = nil
+    var conversation: String
+    var sender: String
+    var text: String
+    var date: Date = Date()
+    var kind: Kind = .message
+    /// SF Symbol shown instead of the app icon (used by the battery alerts).
+    var symbol: String? = nil
+    /// Group chat name, when the message came from a group. `sender` is then the person who wrote it.
+    var group: String? = nil
+    var isRead = false
+
+    /// Only messaging apps get a "Mark as read" action.
+    var supportsMarkRead: Bool { app == "WhatsApp" }
+
+    var groupKey: String { "\(app)|\(conversation)" }
+
+    var initials: String {
+        let parts = conversation.split(separator: " ").prefix(2)
+        let s = parts.compactMap { $0.first }.map { String($0) }.joined()
+        return s.isEmpty ? "?" : s.uppercased()
+    }
+}
+
+struct NotifGroup: Identifiable {
+    let id: String
+    let app: String
+    let bundleID: String?
+    let title: String
+    let items: [NotifItem]          // newest first
+
+    var latest: NotifItem { items[0] }
+}

@@ -1,0 +1,653 @@
+import SwiftUI
+
+enum IslandMode: Equatable { case idle, expanded }
+
+enum EmptyLayout: String, CaseIterable, Identifiable {
+    case aiInMain, notifOnly, aiRight
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .aiInMain: return "AI in main panel"
+        case .notifOnly: return "Notifications only"
+        case .aiRight: return "AI stays on the right"
+        }
+    }
+}
+
+enum AIPlacement { case inline, rightPanel, hidden }
+
+@MainActor
+final class AppModel: ObservableObject {
+    // Layout constants (points)
+    static let headerH: CGFloat = 44
+    static let playerH: CGFloat = 116     // card 100 + 8 padding top and bottom
+    static let playerCardH: CGFloat = 100
+    static let monitorH: CGFloat = 96
+    static let bottomPad: CGFloat = 12
+    static let leftColumnW: CGFloat = 580
+    static let aiColumnW: CGFloat = 240
+
+    // Published state
+    @Published var items: [NotifItem] = []
+    @Published var showAll = true
+    @Published var openGroups: Set<String> = []
+    @Published private(set) var mode: IslandMode = .idle
+    /// Which content is drawn. Lags behind `mode` while closing, so the expanded content shrinks
+    /// with the island (the reverse of opening) and is only swapped once the shrink has finished.
+    @Published private(set) var shownMode: IslandMode = .idle
+    private var contentWork: DispatchWorkItem?
+    /// When the island last opened. Scrolling titles start again from the beginning on every open.
+    var openedAt = Date()
+    @Published private(set) var pinned = false
+    @Published var fadingOut: Set<UUID> = []
+    @Published var readBadge: Set<UUID> = []
+    @Published var ai: [AITool] = []
+    @Published var aiOpen = false
+    @Published var monitorOpen = false
+    @Published var media: MediaState?
+    @Published var emptyLayout: EmptyLayout = .aiInMain
+    @Published var stats = SystemStats.Snapshot()
+    @Published var listNatural: CGFloat = 0
+
+    /// Sample thumbnail cropped from the reference screenshot (project Resources folder).
+    static let sampleArtworkPath: String? = nil   // demo artwork is off; the player shows its placeholder
+
+    // Not published on purpose: the controller writes it while laying out the panel.
+    var maxHeight: CGFloat = 300
+
+    private let sampler = SystemStats()
+    private var hovering = false
+    private var hideWork: DispatchWorkItem?
+    private var bubbleTimers: [UUID: DispatchWorkItem] = [:]
+    /// Newest first. Recent notifications stacked under the closed pill, at most `maxBubbles`.
+    @Published var bubbles: [NotifItem] = []
+    static let maxBubbles = 5
+    private var statsTimer: Timer?
+    private var dndWatcher: DNDWatcher?
+    private var ncReader: NotificationCenterReader?
+    private var bannerWatcher: BannerWatcher?
+    /// Recently shown system notifications. The banner and the database both report the same one.
+    private var recentSystemKeys: [String: Date] = [:]
+    private static let systemDedupeWindow: TimeInterval = 15
+    private var controlHoldUntil = Date.distantPast
+    private var lastOnAC: Bool?
+    private var lastCameraInUse: Bool?
+    private var lastMicInUse: Bool?
+    /// 0 = above 10%, 1 = at or below 10% alert sent, 2 = at or below 5% alert sent. Resets on charger.
+    private var lowStage = 0
+    private var browserTimer: Timer?
+
+    init() {
+        let now = Date()
+        ai = [
+            AITool(id: "codex", name: "Codex", symbol: "terminal", state: .idle,
+                   detail: "Ready", updated: now),
+            AITool(id: "claude", name: "Claude", symbol: "sparkles", state: .thinking,
+                   detail: "Refactoring auth module", updated: now),
+            AITool(id: "t3", name: "T3 Code", symbol: "square.stack.3d.up", state: .running,
+                   detail: "Running tests 3/8", updated: now),
+        ]
+        // Times are in seconds: 28:40 elapsed of 52:26 (shown as 28.40 and -23.46).
+        media = MediaState(title: "KEJAR SETORAN - SA", artist: "Tuah Kreasi", app: "YouTube",
+                           playing: true, elapsed: 1720, duration: 3146,
+                           artworkPath: AppModel.sampleArtworkPath)
+        seedNotifications()
+        startStats()
+    }
+
+    // MARK: - Derived layout
+
+    var aiPlacement: AIPlacement {
+        if media != nil || emptyLayout == .aiRight { return .rightPanel }
+        if emptyLayout == .aiInMain { return .inline }
+        return .hidden
+    }
+
+    var rightAIVisible: Bool { mode == .expanded && aiPlacement == .rightPanel && aiOpen }
+
+    var monitorRowH: CGFloat { monitorOpen ? AppModel.monitorH : 0 }
+
+    /// Max height of the scrollable notification list so the whole island stays within 25% of the display.
+    var listMax: CGFloat {
+        max(80, maxHeight - AppModel.headerH - AppModel.playerH - monitorRowH - AppModel.bottomPad)
+    }
+
+    /// The list always fills the space under the player, so the open island runs down to its cap
+    /// and the notifications scroll inside it.
+    /// Height the list takes when open. Its layout never changes; only the island's height does.
+    var listDisplay: CGFloat { listMax }
+
+    /// Show all off = the island shrinks to header + player (+ monitor) and the list is clipped away.
+    func expandedHeight(showAll: Bool) -> CGFloat {
+        AppModel.headerH + AppModel.playerH + monitorRowH + AppModel.bottomPad + (showAll ? listDisplay : 0)
+    }
+
+    var islandSize: CGSize { size(mode: mode, showAll: showAll, bubbleCount: bubbles.count) }
+
+    /// Size for a given mode, Show all and bubble count. The window resizes to this before SwiftUI animates.
+    func size(mode: IslandMode, showAll: Bool, bubbleCount: Int) -> CGSize {
+        switch mode {
+        case .idle:
+            if bubbleCount == 0 { return CGSize(width: 170, height: 34) }
+            let n = CGFloat(min(bubbleCount, AppModel.maxBubbles))
+            return CGSize(width: 420, height: n * 62 + (n - 1) * 6)
+        case .expanded:
+            let aiVisible = aiPlacement == .rightPanel && aiOpen
+            let w = AppModel.leftColumnW + (aiVisible ? AppModel.aiColumnW : 0)
+            return CGSize(width: w, height: max(120, expandedHeight(showAll: showAll)))
+        }
+    }
+
+    /// Read notifications are removed for good, so only unread ones are ever listed.
+    var visibleItems: [NotifItem] {
+        items.filter { !$0.isRead }
+    }
+
+    var groups: [NotifGroup] {
+        var order: [String] = []
+        var buckets: [String: [NotifItem]] = [:]
+        for item in visibleItems.sorted(by: { $0.date > $1.date }) {
+            let key = item.groupKey
+            if buckets[key] == nil { order.append(key); buckets[key] = [] }
+            buckets[key]?.append(item)
+        }
+        return order.compactMap { key in
+            guard let arr = buckets[key], let first = arr.first else { return nil }
+            return NotifGroup(id: key, app: first.app, bundleID: first.bundleID,
+                              title: first.conversation, items: arr)
+        }
+    }
+
+    var unreadTotal: Int { items.lazy.filter { !$0.isRead }.count }
+    var busyCount: Int { ai.filter { $0.state.isBusy }.count }
+
+    // MARK: - Hover / pin
+
+    func setHover(_ on: Bool) {
+        hovering = on
+        if on {
+            hideWork?.cancel()
+            clearBubbles()
+            open()
+        } else {
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, !self.pinned, !self.hovering else { return }
+                self.close()
+            }
+            hideWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+        }
+    }
+
+    func pin() {
+        pinned = true
+        hideWork?.cancel()
+        clearBubbles()
+        open()
+    }
+
+    func collapse() {
+        pinned = false
+        close()
+    }
+
+    /// Opening: content and size switch together; the window grows first (see IslandController).
+    private func open() {
+        contentWork?.cancel()
+        openedAt = Date()
+        mode = .expanded
+        shownMode = .expanded
+    }
+
+    /// Closing: the island shrinks first while the expanded content stays visible, then the content is
+    /// swapped to the closed pill. Mirrors opening in reverse.
+    private func close() {
+        mode = .idle
+        contentWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.mode == .idle else { return }
+            self.shownMode = .idle
+        }
+        contentWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + IslandController.animDuration + 0.02, execute: work)
+    }
+
+    // MARK: - Notifications
+
+    /// Adds the item and shows it as a one-line bubble on the closed pill. The full list still opens on hover.
+    /// Notification mode: On shows pop-up bubbles, Off shows none, Mute shows none but counts what arrives.
+    enum NotifMode: String, CaseIterable, Identifiable {
+        case on = "On", off = "Off", mute = "Mute"
+        var id: String { rawValue }
+    }
+
+    @Published private(set) var notifMode: NotifMode = .on
+    /// Notifications received while in Mute mode.
+    @Published private(set) var mutedCount = 0
+
+    /// Closed island in Mute mode with something to count: shows the small counter line.
+    var showsMuteCounter: Bool { notifMode == .mute && mutedCount > 0 && mode == .idle }
+
+    func setNotifMode(_ new: NotifMode) {
+        guard new != notifMode else { return }
+        notifMode = new
+        if new == .mute { mutedCount = 0 }
+        if new != .on { clearBubbles() }
+    }
+
+    /// Shows a system notification once, whether it came from the banner or from the database.
+    private func ingestSystemNotification(_ item: NotifItem) {
+        let now = Date()
+        recentSystemKeys = recentSystemKeys.filter { now.timeIntervalSince($0.value) < Self.systemDedupeWindow }
+        // Key on app and message text only: the database gives the group name where the banner gives the sender.
+        let key = "\(item.app)\u{1}\(item.text)"
+        guard recentSystemKeys[key] == nil else { return }
+        recentSystemKeys[key] = now
+        addNotification(item)
+    }
+
+    /// Bubble pop-ups animate in faster than open/close, so they land when the macOS banner does.
+    static let bubbleDuration: Double = 0.15
+
+    /// `popupOnly` items show as a pop-up bubble only and are not kept in the notification history.
+    func addNotification(_ item: NotifItem, popupOnly: Bool = false) {
+        if !popupOnly { items.insert(item, at: 0) }
+        if notifMode == .mute { mutedCount += 1 }
+        guard notifMode == .on, mode == .idle else { return }
+
+        // New bubble drops in on top; the stack pushes down. Beyond maxBubbles the oldest goes at once.
+        withAnimation(.easeInOut(duration: AppModel.bubbleDuration)) {
+            bubbles.insert(item, at: 0)
+            while bubbles.count > AppModel.maxBubbles {
+                let dropped = bubbles.removeLast()
+                bubbleTimers[dropped.id]?.cancel()
+                bubbleTimers[dropped.id] = nil
+            }
+        }
+
+        // Each bubble leaves on its own after 4 seconds, unless it is being hovered.
+        scheduleBubbleRemoval(item.id, after: 4)
+    }
+
+    private func scheduleBubbleRemoval(_ id: UUID, after seconds: Double) {
+        bubbleTimers[id]?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.removeBubble(id)
+        }
+        bubbleTimers[id] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private func removeBubble(_ id: UUID) {
+        bubbleTimers[id]?.cancel()
+        bubbleTimers[id] = nil
+        withAnimation(.easeInOut(duration: IslandController.animDuration)) {
+            bubbles.removeAll { $0.id == id }
+        }
+    }
+
+    /// Hover pauses a bubble's timer; leaving gives it 2 more seconds.
+    func setBubbleHover(_ id: UUID, _ on: Bool) {
+        if on {
+            bubbleTimers[id]?.cancel()
+            bubbleTimers[id] = nil
+        } else if bubbles.contains(where: { $0.id == id }) {
+            scheduleBubbleRemoval(id, after: 2)
+        }
+    }
+
+    /// Clear on a bubble: dismiss it and clear the notification from the list.
+    func clearBubble(_ item: NotifItem) {
+        removeBubble(item.id)
+        clear(item.id)
+    }
+
+    /// Mark as read on a bubble: dismiss it and mark the message read.
+    func markBubbleRead(_ item: NotifItem) {
+        removeBubble(item.id)
+        markRead(item.id)
+    }
+
+    /// Click on a bubble: open its app and dismiss that bubble.
+    func openBubble(_ item: NotifItem) {
+        AppLauncher.open(bundleID: item.bundleID, name: item.app)
+        removeBubble(item.id)
+    }
+
+    /// Removes every bubble, e.g. when the island opens.
+    func clearBubbles() {
+        bubbleTimers.values.forEach { $0.cancel() }
+        bubbleTimers.removeAll()
+        bubbles.removeAll()
+    }
+
+    private func fadeOut(_ ids: [UUID], then action: @escaping () -> Void) {
+        ids.forEach { fadingOut.insert($0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            action()
+            ids.forEach { self?.fadingOut.remove($0) }
+        }
+    }
+
+    func clear(_ id: UUID) {
+        fadeOut([id]) { [weak self] in
+            self?.items.removeAll { $0.id == id }
+        }
+    }
+
+    func clear(group key: String) {
+        let ids = items.filter { $0.groupKey == key }.map(\.id)
+        fadeOut(ids) { [weak self] in
+            self?.items.removeAll { ids.contains($0.id) }
+        }
+    }
+
+    func clearAll() {
+        let ids = visibleItems.map(\.id)
+        fadeOut(ids) { [weak self] in
+            self?.items.removeAll { ids.contains($0.id) }
+        }
+    }
+
+    /// "Mark as read": shows a "Read" badge for 2 s, then fades the card out and marks it read.
+    func markRead(_ id: UUID) {
+        guard !readBadge.contains(id),
+              let item = items.first(where: { $0.id == id }),
+              item.supportsMarkRead else { return }
+        readBadge.insert(id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self else { return }
+            self.fadeOut([id]) { [weak self] in
+                guard let self else { return }
+                self.items.removeAll { $0.id == id }
+                self.readBadge.remove(id)
+            }
+        }
+    }
+
+    func toggleGroup(_ key: String) {
+        if openGroups.contains(key) { openGroups.remove(key) } else { openGroups.insert(key) }
+    }
+
+    // MARK: - AI status
+
+    @discardableResult
+    func updateAI(id: String, state: AIState, detail: String?) -> Bool {
+        guard let idx = ai.firstIndex(where: { $0.id == id }) else { return false }
+        let previous = ai[idx].state
+        ai[idx].state = state
+        if let detail { ai[idx].detail = detail }
+        ai[idx].updated = Date()
+
+        // Completion and "needs action" both notify once, on the transition into that state.
+        if (state == .done || state == .needsAction) && previous != state {
+            let tool = ai[idx]
+            let fallback = state == .done ? "Task finished" : "Needs your action"
+            let item = NotifItem(app: tool.name, bundleID: nil, conversation: tool.name,
+                                 sender: tool.name,
+                                 text: tool.detail.isEmpty ? fallback : tool.detail,
+                                 kind: .ai)
+            addNotification(item, popupOnly: true)
+        }
+        return true
+    }
+
+    // MARK: - Media (demo state; wire to a real source later)
+
+    func setMedia(_ newValue: MediaState?) { media = newValue }
+
+    /// Current playback position, extrapolated from the last update while playing.
+    func elapsed(at date: Date) -> Double {
+        guard let m = media else { return 0 }
+        guard m.playing else { return m.elapsed }
+        let now = m.elapsed + date.timeIntervalSince(m.updated)
+        return m.duration > 0 ? min(m.duration, now) : now
+    }
+
+    /// Play/pause the video in the browser; the island updates optimistically, then re-reads the real state.
+    func togglePlay() {
+        guard var m = media else { return }
+        let now = Date()
+        m.elapsed = elapsed(at: now)
+        m.updated = now
+        m.playing.toggle()
+        media = m
+        holdSync()
+        NowPlaying.send(["togglePlayPause"])
+        scheduleBrowserSync()
+    }
+
+    func seek(by delta: Double) {
+        guard var m = media else { return }
+        let now = Date()
+        let target = elapsed(at: now) + delta
+        m.elapsed = max(0, m.duration > 0 ? min(m.duration, target) : target)
+        m.updated = now
+        media = m
+        holdSync()
+        NowPlaying.send(["seek", String(format: "%.2f", m.elapsed)])
+        scheduleBrowserSync()
+    }
+
+    // MARK: - Browser sync
+
+    private var browserBusy = false
+    private var lastBrowserError: String?
+
+    /// Reads what macOS reports as Now Playing (title, position, length, play state, artwork) into the player.
+    /// Nothing reported keeps the last item on screen.
+    func syncFromBrowser() {
+        guard !browserBusy else { return }
+        browserBusy = true
+        NowPlaying.read { [weak self] state in
+            guard let self else { return }
+            self.browserBusy = false
+            self.media?.muted = SystemAudio.isMuted()   // the system can change mute outside the island
+            if let state { self.applyMedia(state) }
+        }
+    }
+
+    /// Writes new Now Playing data only when something changed, so an unchanged poll doesn't re-render.
+    /// Right after a control, the optimistic state stays on screen; a read that is still catching up
+    /// would otherwise flip play/pause and the artwork back for a moment.
+    private func holdSync() {
+        controlHoldUntil = Date().addingTimeInterval(1.5)
+    }
+
+    private func applyMedia(_ next: MediaState) {
+        guard Date() >= controlHoldUntil else { return }
+        var next = next
+        next.muted = SystemAudio.isMuted()
+        // Keep the artwork on screen if this read came back without one.
+        if next.artworkPath == nil { next.artworkPath = media?.artworkPath }
+        if let current = media, current.title == next.title, current.artist == next.artist,
+           current.playing == next.playing, current.elapsed == next.elapsed,
+           current.duration == next.duration, current.artworkPath == next.artworkPath {
+            return
+        }
+        media = next
+    }
+
+    private func scheduleBrowserSync() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            self?.syncFromBrowser()
+        }
+    }
+
+    private func handleBrowserResult(_ result: String) {
+        // Active tab has no video: keep the last video shown, so the player doesn't go blank
+        // when you switch to another tab.
+        if result == "none" { return }
+        if result.hasPrefix("error") {
+            if result != lastBrowserError {
+                NSLog("RevTif browser control: %@", result)
+                lastBrowserError = result
+            }
+            return
+        }
+        // "playing|paused|<cur>|<duration>|<artwork>|<muted>|<title>" with title last, since it may contain "|".
+        let parts = result.split(separator: "|", maxSplits: 5, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 6, parts[0] == "playing" || parts[0] == "paused" else { return }
+
+        var title = parts[5].replacingOccurrences(of: " - YouTube", with: "")
+        if title.isEmpty { title = "Browser video" }
+        let next = MediaState(title: title,
+                              artist: "Browser video",
+                              app: "Browser",
+                              playing: parts[0] == "playing",
+                              elapsed: Double(parts[1]) ?? 0,
+                              duration: Double(parts[2]) ?? 0,
+                              artworkPath: parts[3].isEmpty ? nil : parts[3],
+                              muted: parts[4] == "1")
+        // Skip the write when nothing changed (a paused video, for example), so the island doesn't re-render.
+        if let current = media, current.title == next.title, current.playing == next.playing,
+           current.elapsed == next.elapsed, current.duration == next.duration,
+           current.artworkPath == next.artworkPath, current.muted == next.muted {
+            return
+        }
+        media = next
+    }
+
+    /// Mute is applied in the browser; the icon flips right away.
+    /// Mutes the Mac's own output (speakers), not the browser. The icon shows the real system state.
+    func toggleMute() {
+        let wanted = !SystemAudio.isMuted()
+        SystemAudio.setMuted(wanted)
+        media?.muted = SystemAudio.isMuted()
+    }
+
+    /// Polls the browser once a second while the island is open, so the bar follows the real video.
+    func pollBrowser() {
+        guard mode == .expanded else { return }
+        syncFromBrowser()
+    }
+
+    // MARK: - Monitoring
+
+    private func startStats() {
+        // Do Not Disturb on -> notifications Off, Do Not Disturb off -> On.
+        dndWatcher = DNDWatcher { [weak self] enabled in self?.setNotifMode(enabled ? .off : .on) }
+        dndWatcher?.start()
+
+        // WhatsApp and other apps' notifications, read from the Notification Center database.
+        // Banners come first (about half a second after delivery); the database follows a few seconds later.
+        bannerWatcher = BannerWatcher { [weak self] item in self?.ingestSystemNotification(item) }
+        bannerWatcher?.start()
+        ncReader = NotificationCenterReader { [weak self] item in self?.ingestSystemNotification(item) }
+        ncReader?.start()
+
+        stats = sampler.sample()
+        statsTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            // Timers scheduled on the main run loop fire on the main actor.
+            MainActor.assumeIsolated { self?.refreshStats() }
+        }
+        // Each poll starts an osascript process, so it runs at 2 s. PlayerCard fills in the time between polls.
+        browserTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollBrowser() }
+        }
+    }
+
+    private func refreshStats() {
+        // Only publish real changes: every @Published write re-renders the whole island.
+        let fresh = sampler.sample()
+        if fresh != stats { stats = fresh }
+        checkBattery(fresh)
+        checkPrivacy(fresh)
+    }
+
+    /// Alerts when the camera or microphone starts being used. The first reading is only a baseline.
+    private func checkPrivacy(_ s: SystemStats.Snapshot) {
+        defer { lastCameraInUse = s.cameraInUse; lastMicInUse = s.micInUse }
+        guard lastCameraInUse != nil, lastMicInUse != nil else { return }
+
+        if s.cameraInUse && lastCameraInUse == false {
+            addSystemAlert("Camera in use", "An app started using your camera.", symbol: "camera.fill", popupOnly: true)
+        }
+        if s.micInUse && lastMicInUse == false {
+            addSystemAlert("Microphone in use", "An app started using your microphone.", symbol: "mic.fill", popupOnly: true)
+        }
+        if !s.cameraInUse && lastCameraInUse == true {
+            addSystemAlert("Camera stopped", "No app is using your camera anymore.", symbol: "camera", popupOnly: true)
+        }
+        if !s.micInUse && lastMicInUse == true {
+            addSystemAlert("Microphone stopped", "No app is using your microphone anymore.", symbol: "mic", popupOnly: true)
+        }
+    }
+
+    /// Battery alerts: low at 10% and 5% while on battery, and when the charger is connected or removed.
+    /// The first reading only sets the baseline, so launching the app never fires an alert.
+    private func checkBattery(_ s: SystemStats.Snapshot) {
+        guard let level = s.battery else { return }
+        guard let wasOnAC = lastOnAC else {
+            lastOnAC = s.onAC
+            lowStage = level <= 0.05 ? 2 : (level <= 0.10 ? 1 : 0)
+            return
+        }
+
+        if wasOnAC != s.onAC {
+            addBatteryAlert(s.onAC ? "Charger connected" : "Charger disconnected",
+                            s.onAC ? "Charging from the power adapter." : "Running on battery now.",
+                            symbol: s.onAC ? "battery.100.bolt" : "battery.100")
+        }
+        lastOnAC = s.onAC
+
+        if s.onAC {
+            lowStage = 0               // charging again: the next drop below 10% alerts again
+        } else {
+            if level <= 0.10 && lowStage < 1 {
+                lowStage = 1
+                addBatteryAlert("Battery at 10%", "Battery is low. Connect the charger soon.",
+                                symbol: "battery.25")
+            }
+            if level <= 0.05 && lowStage < 2 {
+                lowStage = 2
+                addBatteryAlert("Battery at 5%", "Battery is almost empty. Connect the charger now.",
+                                symbol: "battery.0")
+            }
+            if level > 0.10 { lowStage = 0 }
+        }
+    }
+
+    private func addBatteryAlert(_ title: String, _ text: String, symbol: String) {
+        addSystemAlert(title, text, symbol: symbol, app: "Battery", popupOnly: true)
+    }
+
+    private func addSystemAlert(_ title: String, _ text: String, symbol: String, app: String = "Privacy",
+                                popupOnly: Bool = false) {
+        var item = NotifItem(app: app, bundleID: nil, conversation: title,
+                             sender: title, text: text, kind: .system)
+        item.symbol = symbol
+        addNotification(item, popupOnly: popupOnly)
+    }
+
+    // MARK: - Seed data (sample content for the mockup)
+
+    private func seedNotifications() {
+        let now = Date()
+        func msg(_ app: String, _ bundle: String?, _ conv: String, _ sender: String,
+                 _ text: String, minutesAgo: Double) -> NotifItem {
+            var item = NotifItem(app: app, bundleID: bundle, conversation: conv,
+                                 sender: sender, text: text)
+            item.date = now.addingTimeInterval(-minutesAgo * 60)
+            return item
+        }
+        let wa = "net.whatsapp.WhatsApp"
+        items = [
+            msg("WhatsApp", wa, "Project Team", "Rina", "Bisa cek draft ini?", minutesAgo: 1),
+            msg("WhatsApp", wa, "Project Team", "Dimas", "Oke, gue cek sore", minutesAgo: 2),
+            msg("WhatsApp", wa, "Project Team", "Rina", "Udah gue share di folder", minutesAgo: 3),
+            msg("WhatsApp", wa, "Project Team", "Sari", "Meeting jam 3 jadi kan?", minutesAgo: 4),
+            msg("WhatsApp", wa, "Project Team", "Dimas", "Pake Figma aja ya", minutesAgo: 5),
+            msg("WhatsApp", wa, "Project Team", "Rina", "Feedback-nya di komen", minutesAgo: 6),
+            msg("WhatsApp", wa, "Mama", "Mama", "udah makan belum?", minutesAgo: 8),
+            msg("Slack", "com.tinyspeck.slackmacgap", "#design-review", "Nadia",
+                "Figma-nya udah di-share ya", minutesAgo: 12),
+            msg("Mail", "com.apple.mail", "Mail", "Finance", "Invoice Q4 sudah dikirim", minutesAgo: 15),
+            msg("System Settings", "com.apple.systempreferences", "System Settings",
+                "Software Update", "Update 26.2.1 tersedia", minutesAgo: 30),
+        ]
+    }
+}
