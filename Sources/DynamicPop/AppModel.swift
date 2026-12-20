@@ -75,6 +75,10 @@ final class AppModel: ObservableObject {
     /// Recently shown system notifications. The banner and the database both report the same one.
     private var recentSystemKeys: [String: Date] = [:]
     private static let systemDedupeWindow: TimeInterval = 15
+    /// Every system notification seen in the last week, keyed by app, conversation and text.
+    /// Notification Center's panel lists old notifications again when it opens; banners for those are not new.
+    private var seenSystemKeys: [String: Date] = [:]
+    private static let seenMemory: TimeInterval = 7 * 86400
     private var controlHoldUntil = Date.distantPast
     private var lastOnAC: Bool?
     private var lastCameraInUse: Bool?
@@ -260,14 +264,27 @@ final class AppModel: ObservableObject {
     }
 
     /// Shows a system notification once, whether it came from the banner or from the database.
-    private func ingestSystemNotification(_ item: NotifItem) {
+    private func ingestSystemNotification(_ item: NotifItem, fromBanner: Bool = false) {
         let now = Date()
         recentSystemKeys = recentSystemKeys.filter { now.timeIntervalSince($0.value) < Self.systemDedupeWindow }
+        seenSystemKeys = seenSystemKeys.filter { now.timeIntervalSince($0.value) < Self.seenMemory }
+        // A banner for something already known is dropped. The database still reports a genuinely new
+        // message a few seconds later, so a repeated message is delayed at most, never lost.
+        if fromBanner && seenSystemKeys[Self.seenKey(item)] != nil { return }
         // Key on app and message text only: the database gives the group name where the banner gives the sender.
         let key = "\(item.app)\u{1}\(item.text)"
         guard recentSystemKeys[key] == nil else { return }
         recentSystemKeys[key] = now
+        rememberSystem(item)
         addNotification(item)
+    }
+
+    private func rememberSystem(_ item: NotifItem) {
+        seenSystemKeys[Self.seenKey(item)] = item.date
+    }
+
+    private static func seenKey(_ item: NotifItem) -> String {
+        "\(item.app)\u{1}\(item.conversation)\u{1}\(item.text)"
     }
 
     /// Bubble pop-ups animate in faster than open/close, so they land when the macOS banner does.
@@ -579,10 +596,17 @@ final class AppModel: ObservableObject {
 
         // WhatsApp and other apps' notifications, read from the Notification Center database.
         // Banners come first (about half a second after delivery); the database follows a few seconds later.
-        bannerWatcher = BannerWatcher { [weak self] item in self?.ingestSystemNotification(item) }
+        bannerWatcher = BannerWatcher { [weak self] item in self?.ingestSystemNotification(item, fromBanner: true) }
         bannerWatcher?.start()
-        ncReader = NotificationCenterReader { [weak self] item, quiet in
-            if quiet { self?.addNotification(item, quiet: true) } else { self?.ingestSystemNotification(item) }
+        ncReader = NotificationCenterReader { [weak self] item, delivery in
+            guard let self else { return }
+            switch delivery {
+            case .new: self.ingestSystemNotification(item)
+            case .restored:
+                self.rememberSystem(item)
+                self.addNotification(item, quiet: true)
+            case .remembered: self.rememberSystem(item)
+            }
         }
         ncReader?.start()
 

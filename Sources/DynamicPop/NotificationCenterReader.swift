@@ -16,7 +16,7 @@ final class NotificationCenterReader {
     private static let batchLimit = 100
 
     /// `quiet` items are the recent history restored at launch: they go to the list only, no pop-up.
-    private let onNew: (NotifItem, _ quiet: Bool) -> Void
+    private let onNew: (NotifItem, Delivery) -> Void
     /// How far back to restore notifications into the list at launch.
     private static let restoreWindow: Double = 600
     private var timer: Timer?
@@ -27,8 +27,18 @@ final class NotificationCenterReader {
     private static let overlap: Double = 120        // seconds re-checked behind the high-water mark
     private var warnedNoAccess = false
     private var appNameCache: [String: String] = [:]
+    /// How far back the launch baseline remembers notifications, so they don't come back as new.
+    private static let rememberWindow: Double = 7 * 86400
+    private static let rememberLimit = 3000
 
-    init(onNew: @escaping (NotifItem, _ quiet: Bool) -> Void) {
+    /// What the model should do with a notification read from the database.
+    enum Delivery {
+        case new          // arrived now: show as new
+        case restored     // from the last few minutes at launch: list only
+        case remembered   // older, from before launch: only remember it, never list it again
+    }
+
+    init(onNew: @escaping (NotifItem, Delivery) -> Void) {
         self.onNew = onNew
     }
 
@@ -96,7 +106,7 @@ final class NotificationCenterReader {
         seen = seen.filter { $0.value >= cutoff }
 
         // Rows come oldest first; addNotification puts each new one on top, so the newest ends up first.
-        for item in fresh { onNew(item, false) }
+        for item in fresh { onNew(item, .new) }
     }
 
     /// Remembers every notification already in the database, so none of them show up as new.
@@ -113,7 +123,32 @@ final class NotificationCenterReader {
         }
         lastDelivered = newest
         seen = Dictionary(rows.filter { $0.1 >= newest - Self.overlap }, uniquingKeysWith: { $1 })
-        restoreRecent(db, since: Date().timeIntervalSince1970 - Self.restoreWindow - Self.coreDataEpoch)
+        let restoreCutoff = Date().timeIntervalSince1970 - Self.restoreWindow - Self.coreDataEpoch
+        restoreRecent(db, since: restoreCutoff)
+        rememberRecent(db, since: Date().timeIntervalSince1970 - Self.rememberWindow - Self.coreDataEpoch,
+                       before: restoreCutoff)
+    }
+
+    /// Notifications older than the restore window: the model remembers them without listing them.
+    private func rememberRecent(_ db: OpaquePointer, since start: Double, before end: Double) {
+        let sql = """
+        SELECT a.identifier, r.data, r.delivered_date
+        FROM record r LEFT JOIN app a ON a.app_id = r.app_id
+        WHERE r.delivered_date >= ?1 AND r.delivered_date < ?2 ORDER BY r.delivered_date DESC LIMIT \(Self.rememberLimit)
+        """
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+        sqlite3_bind_double(stmt, 1, start)
+        sqlite3_bind_double(stmt, 2, end)
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let identifier = sqlite3_column_type(stmt, 0) == SQLITE_NULL
+                ? nil : String(cString: sqlite3_column_text(stmt, 0))
+            let delivered = sqlite3_column_double(stmt, 2)
+            guard let data = Self.blob(stmt, 1),
+                  let item = makeItem(identifier: identifier, data: data, delivered: delivered) else { continue }
+            onNew(item, .remembered)
+        }
     }
 
     /// Puts the last few minutes of notifications back into the list, oldest first, without pop-ups.
@@ -133,7 +168,7 @@ final class NotificationCenterReader {
             let delivered = sqlite3_column_double(stmt, 2)
             guard let data = Self.blob(stmt, 1),
                   let item = makeItem(identifier: identifier, data: data, delivered: delivered) else { continue }
-            onNew(item, true)
+            onNew(item, .restored)
         }
     }
 
