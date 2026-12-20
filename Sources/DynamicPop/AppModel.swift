@@ -127,6 +127,11 @@ final class AppModel: ObservableObject {
 
     var rightAIVisible: Bool { mode == .expanded && aiPlacement == .rightPanel && aiOpen }
 
+    /// Opens or closes the AI column with the same animation as the island's size, so both move together.
+    func setAIOpen(_ open: Bool) {
+        withAnimation(.easeInOut(duration: IslandController.animDuration)) { aiOpen = open }
+    }
+
     var monitorRowH: CGFloat { monitorOpen ? AppModel.monitorH : 0 }
 
     /// Max height of the scrollable notification list so the whole island stays within 25% of the display.

@@ -52,7 +52,6 @@ struct IslandView: View {
         // Idle size changes are bubble pop-ups, which use the faster duration; open/close keep animDuration.
         .animation(.easeInOut(duration: mode == .idle ? AppModel.bubbleDuration : IslandController.animDuration),
                    value: size)
-        .animation(.easeInOut(duration: 0.25), value: model.rightAIVisible)
         .animation(.easeInOut(duration: 0.25), value: model.monitorOpen)
     }
 
@@ -73,8 +72,8 @@ struct IslandView: View {
         DragGesture(minimumDistance: 24)
             .onEnded { value in
                 guard model.mode == .expanded, model.aiPlacement == .rightPanel else { return }
-                if value.translation.width > 40 { model.aiOpen = true }
-                if value.translation.width < -40 { model.aiOpen = false }
+                if value.translation.width > 40 { model.setAIOpen(true) }
+                if value.translation.width < -40 { model.setAIOpen(false) }
             }
     }
 }
@@ -738,7 +737,7 @@ struct AIButton: View {
 
     var body: some View {
         Button {
-            model.aiOpen.toggle()
+            model.setAIOpen(!model.aiOpen)
         } label: {
             let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
             Group {
