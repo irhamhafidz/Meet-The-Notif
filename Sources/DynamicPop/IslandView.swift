@@ -433,14 +433,14 @@ struct NotifCard: View {
             }
             VStack(alignment: .trailing, spacing: 6) {
                 // Cards inside a group don't get their own X: the group's Clear and Mark as read cover them.
-                if !indented {
-                    IconButton(symbol: "xmark") { model.clear(item.id) }
-                }
                 Text(NotifTime.label(item))
                     .font(.system(size: 10))
                     .foregroundStyle(.white.opacity(0.45))
                     .lineLimit(1)
                     .fixedSize()
+                if !indented {
+                    IconButton(symbol: "xmark") { model.clear(item.id) }
+                }
                 if item.supportsMarkRead {
                     if showingRead {
                         Text("Read")
