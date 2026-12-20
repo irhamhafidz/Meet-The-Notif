@@ -132,12 +132,10 @@ struct BubbleStack: View {
             ForEach(model.bubbles) { item in
                 HStack(spacing: 8) {
                     BubbleView(item: item)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        HStack(spacing: 8) {
-                            if item.supportsMarkRead {
-                                GlassButton(title: "Mark as read") { model.markBubbleRead(item) }
-                            }
-                            IconButton(symbol: "xmark") { model.clearBubble(item) }
+                    VStack(alignment: .trailing, spacing: 2) {
+                        IconButton(symbol: "xmark") { model.clearBubble(item) }
+                        if item.supportsMarkRead {
+                            GlassButton(title: "Mark as read") { model.markBubbleRead(item) }
                         }
                         Text(NotifTime.label(item))
                             .font(.system(size: 10))
