@@ -32,7 +32,9 @@ enum WhatsAppAvatars {
         var pictureByJID: [String: String] = [:]
         for row in rows("ChatStorage.sqlite", "SELECT ZJID, ZPATH FROM ZWAPROFILEPICTUREITEM ORDER BY Z_PK") {
             guard let jid = row[0], let path = row[1] else { continue }
-            let file = folder + "/" + path + ".thumb"
+            // Only files inside WhatsApp's own folder are read, whatever the database says.
+            let file = URL(fileURLWithPath: folder + "/" + path + ".thumb").standardizedFileURL.path
+            guard file.hasPrefix(folder + "/") else { continue }
             if FileManager.default.fileExists(atPath: file) { pictureByJID[jid] = file }
         }
 
@@ -54,7 +56,6 @@ enum WhatsAppAvatars {
             guard let name = row[0], let jid = row[1] else { continue }
             jidsByName[key(name), default: []].append(jid)
         }
-        NSLog("WAAvatar debug: names=%d pictures=%d", jidsByName.count, pictureByJID.count)
 
         var result: [String: String] = [:]
         for (name, jids) in jidsByName {
@@ -79,7 +80,6 @@ enum WhatsAppAvatars {
         let url = "file:" + folder + "/" + file + "?mode=ro"
         let rc = sqlite3_open_v2(url, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
         guard rc == SQLITE_OK, let db else {
-            NSLog("WAAvatar debug: open %@ failed rc=%d", file, rc)
             sqlite3_close(db)
             return []
         }

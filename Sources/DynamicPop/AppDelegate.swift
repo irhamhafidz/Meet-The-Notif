@@ -40,12 +40,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                        + "mode=\(mode) showAll=\(model.showAll) pinned=\(model.pinned)")
 
         case "/notify":
-            let app = q["app"] ?? "App"
+            // Input from local tools is length-limited, and the bundle ID must look like one.
+            let app = Self.clip(q["app"] ?? "App", 40)
+            let bundle = q["bundle"].flatMap { Self.isBundleID($0) ? $0 : nil }
             let item = NotifItem(app: app,
-                                 bundleID: q["bundle"],
-                                 conversation: q["group"] ?? app,
-                                 sender: q["sender"] ?? app,
-                                 text: q["text"] ?? "",
+                                 bundleID: bundle,
+                                 conversation: Self.clip(q["group"] ?? app, 80),
+                                 sender: Self.clip(q["sender"] ?? app, 80),
+                                 text: Self.clip(q["text"] ?? "", 500),
                                  kind: .message)
             model.addNotification(item)
             return (200, "ok")
@@ -61,19 +63,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if q["clear"] != nil || q["title"] == nil {
                 model.setMedia(nil)
             } else {
-                model.setMedia(MediaState(title: q["title"] ?? "",
-                                          artist: q["artist"] ?? "",
-                                          app: q["app"] ?? "",
+                model.setMedia(MediaState(title: Self.clip(q["title"] ?? "", 200),
+                                          artist: Self.clip(q["artist"] ?? "", 200),
+                                          app: Self.clip(q["app"] ?? "", 40),
                                           playing: q["playing"] != "0",
                                           elapsed: Double(q["elapsed"] ?? "") ?? 0,
                                           duration: Double(q["duration"] ?? "") ?? 0,
-                                          artworkPath: q["artwork"]))
+                                          artworkPath: Self.artworkInCache(q["artwork"])))
             }
             return (200, "ok")
 
         default:
             return (404, "not found")
         }
+    }
+
+    // MARK: - Input checks for the local API
+
+    private static func clip(_ value: String, _ limit: Int) -> String {
+        String(value.prefix(limit))
+    }
+
+    private static func isBundleID(_ value: String) -> Bool {
+        value.count <= 200 && value.range(of: #"^[A-Za-z0-9.\-]+$"#, options: .regularExpression) != nil
+    }
+
+    /// Artwork from the API may only point into PeekDown's own cache folder, so a caller can't make
+    /// the island open arbitrary files on disk.
+    private static func artworkInCache(_ path: String?) -> String? {
+        guard let path, let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let folder = caches.appendingPathComponent("PeekDown", isDirectory: true).standardizedFileURL.path + "/"
+        let resolved = URL(fileURLWithPath: path).standardizedFileURL.path
+        return resolved.hasPrefix(folder) ? resolved : nil
     }
 
     // MARK: - Menu bar
