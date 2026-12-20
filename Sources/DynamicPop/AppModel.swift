@@ -251,8 +251,9 @@ final class AppModel: ObservableObject {
     static let bubbleDuration: Double = 0.15
 
     /// `popupOnly` items show as a pop-up bubble only and are not kept in the notification history.
-    func addNotification(_ item: NotifItem, popupOnly: Bool = false) {
+    func addNotification(_ item: NotifItem, popupOnly: Bool = false, quiet: Bool = false) {
         if !popupOnly { items.insert(item, at: 0) }
+        if quiet { return }   // restored at launch: list only
         if notifMode == .mute { mutedCount += 1 }
         guard notifMode == .on, mode == .idle else { return }
 
@@ -547,7 +548,9 @@ final class AppModel: ObservableObject {
         // Banners come first (about half a second after delivery); the database follows a few seconds later.
         bannerWatcher = BannerWatcher { [weak self] item in self?.ingestSystemNotification(item) }
         bannerWatcher?.start()
-        ncReader = NotificationCenterReader { [weak self] item in self?.ingestSystemNotification(item) }
+        ncReader = NotificationCenterReader { [weak self] item, quiet in
+            if quiet { self?.addNotification(item, quiet: true) } else { self?.ingestSystemNotification(item) }
+        }
         ncReader?.start()
 
         stats = sampler.sample()

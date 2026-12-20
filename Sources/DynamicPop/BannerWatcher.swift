@@ -21,6 +21,7 @@ final class BannerWatcher {
     private var observer: AXObserver?
     private var observedPID: pid_t?
     private var pendingPoll: DispatchWorkItem?
+    private var primed = false
 
     init(onNew: @escaping (NotifItem) -> Void) {
         self.onNew = onNew
@@ -97,6 +98,13 @@ final class BannerWatcher {
                 let key = Self.key(for: item)
                 current[key] = ((current[key]?.count ?? 0) + 1, item)
             }
+        }
+
+        // The first poll only records what is already on screen, so old banners don't pop up at launch.
+        if !primed {
+            primed = true
+            previous = current.mapValues { $0.count }
+            return
         }
 
         // Emit only copies that were not on screen at the last poll.

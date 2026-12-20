@@ -15,7 +15,10 @@ final class NotificationCenterReader {
     private static let ownBundleID = "local.peekdown"
     private static let batchLimit = 100
 
-    private let onNew: (NotifItem) -> Void
+    /// `quiet` items are the recent history restored at launch: they go to the list only, no pop-up.
+    private let onNew: (NotifItem, _ quiet: Bool) -> Void
+    /// How far back to restore notifications into the list at launch.
+    private static let restoreWindow: Double = 600
     private var timer: Timer?
     /// `rec_id` is not reliable: usernoted renumbers rows, so a newer notification can get a lower id.
     /// Track the newest `delivered_date` seen, plus the uuids handled near it. -1 until the first baseline.
@@ -25,7 +28,7 @@ final class NotificationCenterReader {
     private var warnedNoAccess = false
     private var appNameCache: [String: String] = [:]
 
-    init(onNew: @escaping (NotifItem) -> Void) {
+    init(onNew: @escaping (NotifItem, _ quiet: Bool) -> Void) {
         self.onNew = onNew
     }
 
@@ -93,7 +96,7 @@ final class NotificationCenterReader {
         seen = seen.filter { $0.value >= cutoff }
 
         // Rows come oldest first; addNotification puts each new one on top, so the newest ends up first.
-        for item in fresh { onNew(item) }
+        for item in fresh { onNew(item, false) }
     }
 
     /// Remembers every notification already in the database, so none of them show up as new.
@@ -110,6 +113,28 @@ final class NotificationCenterReader {
         }
         lastDelivered = newest
         seen = Dictionary(rows.filter { $0.1 >= newest - Self.overlap }, uniquingKeysWith: { $1 })
+        restoreRecent(db, since: Date().timeIntervalSince1970 - Self.restoreWindow - Self.coreDataEpoch)
+    }
+
+    /// Puts the last few minutes of notifications back into the list, oldest first, without pop-ups.
+    private func restoreRecent(_ db: OpaquePointer, since cutoff: Double) {
+        let sql = """
+        SELECT a.identifier, r.data, r.delivered_date
+        FROM record r LEFT JOIN app a ON a.app_id = r.app_id
+        WHERE r.delivered_date >= ?1 ORDER BY r.delivered_date ASC LIMIT \(Self.batchLimit)
+        """
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+        sqlite3_bind_double(stmt, 1, cutoff)
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let identifier = sqlite3_column_type(stmt, 0) == SQLITE_NULL
+                ? nil : String(cString: sqlite3_column_text(stmt, 0))
+            let delivered = sqlite3_column_double(stmt, 2)
+            guard let data = Self.blob(stmt, 1),
+                  let item = makeItem(identifier: identifier, data: data, delivered: delivered) else { continue }
+            onNew(item, true)
+        }
     }
 
     private static func blob(_ stmt: OpaquePointer?, _ column: Int32) -> Data? {
