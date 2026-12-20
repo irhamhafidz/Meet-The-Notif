@@ -49,6 +49,8 @@ struct AITool: Identifiable, Equatable {
     var updated: Date
     /// The task being worked on, taken from the prompt when it starts. Used as the text of finish notifications.
     var task: String = ""
+    /// The room (project folder) the task runs in. Used as the conversation name of finish notifications.
+    var room: String = ""
 }
 
 struct MediaState: Equatable {

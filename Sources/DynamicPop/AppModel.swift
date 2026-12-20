@@ -435,12 +435,13 @@ final class AppModel: ObservableObject {
     // MARK: - AI status
 
     @discardableResult
-    func updateAI(id: String, state: AIState, detail: String?) -> Bool {
+    func updateAI(id: String, state: AIState, detail: String?, room: String? = nil) -> Bool {
         guard let idx = ai.firstIndex(where: { $0.id == id }) else { return false }
         let previous = ai[idx].state
         ai[idx].state = state
         if let detail { ai[idx].detail = detail }
         if state == .thinking, let detail, !detail.isEmpty { ai[idx].task = detail }
+        if state == .thinking, let room, !room.isEmpty { ai[idx].room = room }
         ai[idx].updated = Date()
 
         // Completion and "needs action" both notify once, on the transition into that state.
@@ -449,7 +450,8 @@ final class AppModel: ObservableObject {
             // Only a detail sent with this update is shown. The stored detail can be a leftover like "Ready".
             let fallback = state == .done ? "Task finished" : "Needs your action"
             let text = [detail, tool.task].compactMap { $0 }.first { !$0.isEmpty } ?? fallback
-            let item = NotifItem(app: tool.name, bundleID: nil, conversation: tool.name,
+            let room = tool.room.isEmpty ? tool.name : tool.room
+            let item = NotifItem(app: tool.name, bundleID: nil, conversation: room,
                                  sender: tool.name, text: text, kind: .ai)
             addNotification(item, popupOnly: true)
         }
