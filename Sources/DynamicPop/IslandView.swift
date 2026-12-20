@@ -139,7 +139,7 @@ struct BubbleStack: View {
                             }
                             IconButton(symbol: "xmark") { model.clearBubble(item) }
                         }
-                        Text(NotifTime.label(item.date))
+                        Text(NotifTime.label(item))
                             .font(.system(size: 10))
                             .foregroundStyle(.white.opacity(0.45))
                             .lineLimit(1)
@@ -435,7 +435,7 @@ struct NotifCard: View {
             }
             VStack(alignment: .trailing, spacing: 6) {
                 IconButton(symbol: "xmark") { model.clear(item.id) }
-                Text(NotifTime.label(item.date))
+                Text(NotifTime.label(item))
                     .font(.system(size: 10))
                     .foregroundStyle(.white.opacity(0.45))
                     .lineLimit(1)
