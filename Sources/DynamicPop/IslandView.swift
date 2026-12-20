@@ -851,15 +851,22 @@ struct MonitorRow: View {
     let stats: SystemStats.Snapshot
 
     var body: some View {
-        HStack(spacing: 18) {
+        // Each item takes an equal share of the row, so the gaps are even and the row stays inside the island.
+        HStack(spacing: 0) {
             Ring(title: "CPU", value: stats.cpu, label: "\(Int(stats.cpu * 100))%")
+                .frame(maxWidth: .infinity)
             Ring(title: "Memory", value: stats.memory, label: "\(Int(stats.memory * 100))%")
+                .frame(maxWidth: .infinity)
             Ring(title: stats.charging ? "Charging" : "Battery",
                  value: stats.battery ?? 0,
                  label: stats.battery.map { "\(Int($0 * 100))%" } ?? "—")
+                .frame(maxWidth: .infinity)
             KeyboardBacklightButton()
+                .frame(maxWidth: .infinity)
             PrivacyStatus(stats: stats)
+                .frame(maxWidth: .infinity)
             BatteryCard(stats: stats)
+                .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 16)
         .frame(height: AppModel.monitorH)
@@ -1096,20 +1103,10 @@ struct ItemAvatar: View {
                 AppIconView(bundleID: item.bundleID, symbol: "bubble.left.fill", size: size * 0.44)
                     .offset(x: 3, y: 3)
             }
-        } else if item.kind == .ai {
-            // Same sparkle and colour as the AI pill in the island.
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                .fill(.white.opacity(0.14))
-                .frame(width: size, height: size)
-                .overlay(
-                    Image(systemName: item.symbol ?? "sparkles")
-                        .font(.system(size: size * 0.5, weight: .semibold))
-                        .foregroundStyle(
-                            LinearGradient(colors: [Theme.warm, Theme.accent], startPoint: .top, endPoint: .bottom)
-                        )
-                )
         } else {
-            AppIconView(bundleID: item.bundleID, symbol: item.symbol ?? "app.fill", size: size)
+            // AI notifications show the app's own icon; the sparkle is only the fallback when the app is not installed.
+            AppIconView(bundleID: item.bundleID, symbol: item.symbol ?? (item.kind == .ai ? "sparkles" : "app.fill"),
+                        size: size)
         }
     }
 }
