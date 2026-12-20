@@ -191,6 +191,11 @@ final class BannerWatcher {
     /// Removes the left-to-right/right-to-left marks WhatsApp puts in front of names.
     private static func clean(_ value: String) -> String {
         let scalars = value.unicodeScalars.filter { $0 != "\u{200E}" && $0 != "\u{200F}" }
-        return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
+        // The Notification Center panel appends how old the message is ("12m ago", "just now"). That changes
+        // every minute, so it is not part of the message.
+        text = text.replacingOccurrences(of: #"\s*(\d+\s*(s|m|h|d|w|sec|min|mins|hour|hours|day|days)\s+ago|just now)\s*$"#,
+                                         with: "", options: [.regularExpression, .caseInsensitive])
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
