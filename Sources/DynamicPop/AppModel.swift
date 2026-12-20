@@ -270,13 +270,23 @@ final class AppModel: ObservableObject {
         seenSystemKeys = seenSystemKeys.filter { now.timeIntervalSince($0.value) < Self.seenMemory }
         // A banner for something already known is dropped. The database still reports a genuinely new
         // message a few seconds later, so a repeated message is delayed at most, never lost.
-        if fromBanner && seenSystemKeys[Self.seenKey(item)] != nil { return }
+        // Banners can end with a bare clock time ("Ryan anjing 0.46") that the database text does not have.
+        // Check again without it, so that banner is still recognised as one already seen.
+        if fromBanner && (seenSystemKeys[Self.seenKey(item)] != nil || seenWithoutClock(item)) { return }
         // Key on app and message text only: the database gives the group name where the banner gives the sender.
         let key = "\(item.app)\u{1}\(item.text)"
         guard recentSystemKeys[key] == nil else { return }
         recentSystemKeys[key] = now
         rememberSystem(item)
         addNotification(item)
+    }
+
+    private func seenWithoutClock(_ item: NotifItem) -> Bool {
+        let stripped = item.text.replacingOccurrences(of: #"\s+\d{1,2}[.:]\d{2}\s*$"#, with: "", options: .regularExpression)
+        guard stripped != item.text, !stripped.isEmpty else { return false }
+        var copy = item
+        copy.text = stripped
+        return seenSystemKeys[Self.seenKey(copy)] != nil
     }
 
     private func rememberSystem(_ item: NotifItem) {

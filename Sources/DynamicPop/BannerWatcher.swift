@@ -190,12 +190,21 @@ final class BannerWatcher {
 
     /// Removes the left-to-right/right-to-left marks WhatsApp puts in front of names.
     private static func clean(_ value: String) -> String {
-        let scalars = value.unicodeScalars.filter { $0 != "\u{200E}" && $0 != "\u{200F}" }
+        // U+202F is the narrow no-break space WhatsApp puts after the "~" of unsaved contacts. The database
+        // reader turns it into a plain space, so it must match here too or the same message looks different.
+        let scalars = value.unicodeScalars
+            .filter { $0 != "\u{200E}" && $0 != "\u{200F}" }
+            .map { $0 == "\u{202F}" ? " " as Unicode.Scalar : $0 }
         var text = String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
-        // The Notification Center panel appends how old the message is ("12m ago", "just now"). That changes
-        // every minute, so it is not part of the message.
-        text = text.replacingOccurrences(of: #"\s*(\d+\s*(s|m|h|d|w|sec|min|mins|hour|hours|day|days)\s+ago|just now)\s*$"#,
-                                         with: "", options: [.regularExpression, .caseInsensitive])
+        // The Notification Center panel appends when the message arrived: "12m ago", "2 minutes ago", "just now",
+        // or an absolute "Yesterday, 22.14" / "Mon, 22:14". That label is not part of the message, and the
+        // database text does not have it, so it must go before the message is compared with the database.
+        text = text.replacingOccurrences(
+            of: #"\s*(\d+\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks)\s+ago|just now)\s*$"#,
+            with: "", options: [.regularExpression, .caseInsensitive])
+        text = text.replacingOccurrences(
+            of: #"\s*\b(yesterday|today|kemarin|hari ini|mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|senin|selasa|rabu|kamis|jumat|sabtu|minggu)\b\s*,?\s*\d{1,2}[.:]\d{2}\s*$"#,
+            with: "", options: [.regularExpression, .caseInsensitive])
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

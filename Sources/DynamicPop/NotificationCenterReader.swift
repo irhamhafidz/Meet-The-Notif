@@ -101,8 +101,9 @@ final class NotificationCenterReader {
             fresh.append(item)
         }
 
-        // Forget uuids that are older than the overlap window, so the set stays small.
-        let cutoff = lastDelivered - Self.overlap
+        // Forget uuids only after a week. Notification Center can touch an old row again (the panel does this
+        // when it opens); a short memory would let that row count as new and pop up again.
+        let cutoff = Date().timeIntervalSince1970 - Self.rememberWindow - Self.coreDataEpoch
         seen = seen.filter { $0.value >= cutoff }
 
         // Rows come oldest first; addNotification puts each new one on top, so the newest ends up first.
