@@ -3,18 +3,33 @@ import AppKit
 
 // MARK: - Root
 
-struct IslandView: View {
+/// Root of each display's panel: the full island on the display it opened on, closed pill elsewhere.
+struct IslandSlot: View {
     @ObservedObject var model: AppModel
+    let displayID: CGDirectDisplayID
 
     var body: some View {
-        let size = model.islandSize
+        IslandView(model: model, bubblesOnly: model.expandedDisplay != displayID)
+    }
+}
+
+struct IslandView: View {
+    @ObservedObject var model: AppModel
+    /// Other displays: always the closed state, so only the push bubbles (and mute counter) show.
+    var bubblesOnly = false
+
+    var body: some View {
+        let mode: IslandMode = bubblesOnly ? .idle : model.mode
+        let size = bubblesOnly
+            ? model.size(mode: .idle, showAll: model.showAll, bubbleCount: model.bubbles.count)
+            : model.islandSize
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                Glass(radius: model.mode == .expanded ? 26 : size.height / 2)
+                Glass(radius: mode == .expanded ? 26 : size.height / 2)
                     // Closed with no bubbles: the glass fades out quickly as the island starts to close,
                     // so no empty box lingers while the shrink finishes.
-                    .opacity(model.mode == .idle && model.bubbles.isEmpty && !model.showsMuteCounter ? 0 : 1)
-                    .animation(.easeIn(duration: 0.12), value: model.mode)
+                    .opacity(mode == .idle && model.bubbles.isEmpty && !model.showsMuteCounter ? 0 : 1)
+                    .animation(.easeIn(duration: 0.12), value: mode)
                 // Content is clipped to the animated height, so the list is revealed as the island grows.
                 content
                     .frame(width: size.width, height: size.height, alignment: .top)
@@ -25,9 +40,9 @@ struct IslandView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(.easeInOut(duration: IslandController.animDuration), value: model.mode)
+        .animation(.easeInOut(duration: IslandController.animDuration), value: mode)
         // Idle size changes are bubble pop-ups, which use the faster duration; open/close keep animDuration.
-        .animation(.easeInOut(duration: model.mode == .idle ? AppModel.bubbleDuration : IslandController.animDuration),
+        .animation(.easeInOut(duration: mode == .idle ? AppModel.bubbleDuration : IslandController.animDuration),
                    value: size)
         .animation(.easeInOut(duration: 0.25), value: model.rightAIVisible)
         .animation(.easeInOut(duration: 0.25), value: model.monitorOpen)
@@ -35,7 +50,7 @@ struct IslandView: View {
 
     @ViewBuilder private var content: some View {
         // shownMode lags behind mode while closing, so the content shrinks with the island.
-        switch model.shownMode {
+        switch bubblesOnly ? .idle : model.shownMode {
         case .idle: IdleView(model: model)
         case .expanded:
             // Closing: the text fades out quickly while the glass keeps shrinking, so no title is left behind.

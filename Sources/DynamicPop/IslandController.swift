@@ -26,7 +26,7 @@ final class IslandPanel: NSPanel {
 
 /// Hosts the SwiftUI island and sets the cursor itself. SwiftUI's cursor changes are dropped while the
 /// panel isn't key, so the cursor fell back to whatever app was underneath (e.g. the magnifier).
-final class IslandHostingView: NSHostingView<IslandView> {
+final class IslandHostingView: NSHostingView<IslandSlot> {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         window?.acceptsMouseMovedEvents = true
@@ -53,23 +53,43 @@ final class IslandHostingView: NSHostingView<IslandView> {
     }
 }
 
-/// Places the island at the top-center of the display you're working on and keeps it there.
+/// Places an island panel at the top-center of every display. The full island opens on one display;
+/// the other displays keep showing push bubbles.
 @MainActor
 final class IslandController {
+    /// One panel per display.
+    private final class Slot {
+        let displayID: CGDirectDisplayID
+        var screen: NSScreen
+        let panel = IslandPanel()
+        /// A pending shrink or hide, run once the SwiftUI animation has finished.
+        var pending: DispatchWorkItem?
+
+        init(displayID: CGDirectDisplayID, screen: NSScreen, model: AppModel) {
+            self.displayID = displayID
+            self.screen = screen
+            // The window size is driven here (refresh), not by SwiftUI's intrinsic size. Otherwise the
+            // hosting view can lag behind the window while the island opens, and the island starts off-centre.
+            let hosting = IslandHostingView(rootView: IslandSlot(model: model, displayID: displayID))
+            hosting.sizingOptions = []
+            hosting.autoresizingMask = [.width, .height]
+            panel.contentView = hosting
+        }
+    }
+
     private let model: AppModel
-    private let panel = IslandPanel()
-    private var screen: NSScreen?
+    private var slots: [CGDirectDisplayID: Slot] = [:]
     private var cancellables = Set<AnyCancellable>()
     private var pollTimer: Timer?
     private var edgeTimer: Timer?
-    private var edgeOpened = false
+    /// The display whose top edge opened the island, while it is still open that way.
+    private var edgeDisplay: CGDirectDisplayID?
     /// After an edge close, the top edge can't reopen the island until this time, so a pointer that is
     /// still near the top doesn't flash it back open while it is closing.
     private var reopenBlockedUntil = Date.distantPast
 
     /// Shared with the SwiftUI island so the window and the content move together.
     static let animDuration: Double = 0.3
-    private var shrinkWork: DispatchWorkItem?
 
     private let sidePad: CGFloat = 16       // room for the shadow
     private let bottomPad: CGFloat = 24
@@ -77,98 +97,153 @@ final class IslandController {
 
     init(model: AppModel) {
         self.model = model
-        // The window size is driven here (refreshFrame), not by SwiftUI's intrinsic size. Otherwise the
-        // hosting view can lag behind the window while the island opens, and the island starts off-centre.
-        let hosting = IslandHostingView(rootView: IslandView(model: model))
-        hosting.sizingOptions = []
-        hosting.autoresizingMask = [.width, .height]
-        panel.contentView = hosting
+        syncSlots()
 
         // Re-layout whenever the model changes (runs after the change is applied).
         model.objectWillChange
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshFrame() }
+            .sink { [weak self] _ in self?.refreshAll() }
             .store(in: &cancellables)
 
-        // Show all is handled before its change lands: the window grows first, so SwiftUI's
-        // animation runs inside an already-large window instead of being cut off by a resize.
+        // Show all and hover open / close are handled before their change lands: the window grows first,
+        // so SwiftUI's animation runs inside an already-large window instead of being cut off by a resize.
         model.$showAll
-            .sink { [weak self] newValue in self?.refreshFrame(showAll: newValue) }
+            .sink { [weak self] newValue in self?.refreshAll(showAll: newValue) }
             .store(in: &cancellables)
 
-        // Hover open / close gets the same treatment: the window grows before the island animates.
         model.$mode
-            .sink { [weak self] newValue in self?.refreshFrame(mode: newValue) }
+            .sink { [weak self] newValue in self?.refreshAll(mode: newValue) }
             .store(in: &cancellables)
 
         model.$bubbles
-            .sink { [weak self] newValue in self?.refreshFrame(bubbleCount: newValue.count) }
+            .sink { [weak self] newValue in self?.refreshAll(bubbleCount: newValue.count) }
             .store(in: &cancellables)
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.followActiveScreen(force: true) }
+            MainActor.assumeIsolated { self?.syncSlots() }
         }
 
         // Active-display lookup goes through Accessibility (IPC), so it runs once a second, not twice.
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.followActiveScreen() }
+            MainActor.assumeIsolated { self?.updateActive() }
         }
         edgeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkTopEdge() }
+            MainActor.assumeIsolated { self?.checkTopEdges() }
         }
     }
 
     func show() {
-        followActiveScreen(force: true)
-        panel.orderFrontRegardless()
+        updateActive()
     }
 
-    /// Opens the island when the pointer touches the top edge of the active display, over the island's
-    /// width. It closes again once the pointer is away from both the top edge and the island.
-    private func checkTopEdge() {
-        guard let screen else { return }
+    static func displayID(_ screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
+            .map { CGDirectDisplayID($0.uint32Value) }
+    }
+
+    /// Bubbles always show on extra displays. The main display only shows them while it is the active one.
+    private func showsBubbles(_ id: CGDirectDisplayID) -> Bool {
+        id != CGMainDisplayID() || id == model.activeDisplay
+    }
+
+    /// Keeps one panel per connected display, in step with the display setup.
+    private func syncSlots() {
+        var live: Set<CGDirectDisplayID> = []
+        for screen in NSScreen.screens {
+            guard let id = Self.displayID(screen) else { continue }
+            live.insert(id)
+            if let slot = slots[id] {
+                slot.screen = screen
+            } else {
+                slots[id] = Slot(displayID: id, screen: screen, model: model)
+            }
+        }
+        for id in slots.keys.filter({ !live.contains($0) }) {
+            slots[id]?.panel.orderOut(nil)
+            slots[id] = nil
+        }
+        if let id = model.expandedDisplay, !live.contains(id) {
+            // The display the island was open on is gone: close it.
+            model.expandedDisplay = nil
+            if model.mode == .expanded { model.collapse() }
+        }
+        refreshAll(animated: false)
+    }
+
+    private func updateActive() {
+        let screen = ActiveScreen.current() ?? NSScreen.main ?? NSScreen.screens.first
+        let id = screen.flatMap { Self.displayID($0) }
+        guard id != model.activeDisplay else { return }
+        model.activeDisplay = id
+        refreshAll()
+    }
+
+    /// Opens the island when the pointer touches the top edge of any display, over the island's width.
+    /// It closes again once the pointer is away from both the top edge and the island.
+    private func checkTopEdges() {
         let p = NSEvent.mouseLocation
         // Trigger zone: the menu bar and the first few points below it, across the island's width.
         // Trigger width is half the expanded island's width (so the zone is half as wide as the pop-up).
         let expandedWidth = model.size(mode: .expanded, showAll: model.showAll, bubbleCount: 0).width
         let halfZone = expandedWidth / 4
-        let inStrip = p.y >= screen.visibleFrame.maxY - 8 && abs(p.x - screen.frame.midX) < halfZone
+        func inStrip(_ slot: Slot) -> Bool {
+            p.y >= slot.screen.visibleFrame.maxY - 8 && abs(p.x - slot.screen.frame.midX) < halfZone
+        }
 
         if model.mode == .idle {
-            edgeOpened = false
-            if inStrip && Date() >= reopenBlockedUntil {
-                edgeOpened = true
-                model.setHover(true)
+            edgeDisplay = nil
+            guard Date() >= reopenBlockedUntil else { return }
+            if let slot = slots.values.first(where: inStrip) {
+                edgeDisplay = slot.displayID
+                model.setHover(true, display: slot.displayID)
             }
-        } else if edgeOpened && !inStrip && !panel.frame.insetBy(dx: -24, dy: -24).contains(p) {
-            edgeOpened = false
-            reopenBlockedUntil = Date().addingTimeInterval(1.0)
-            model.setHover(false)
+        } else if let id = edgeDisplay, let slot = slots[id] {
+            if !inStrip(slot) && !slot.panel.frame.insetBy(dx: -24, dy: -24).contains(p) {
+                edgeDisplay = nil
+                reopenBlockedUntil = Date().addingTimeInterval(1.0)
+                model.setHover(false)
+            }
         }
     }
 
-    private func followActiveScreen(force: Bool = false) {
-        guard let target = ActiveScreen.current() ?? NSScreen.main ?? NSScreen.screens.first else { return }
-        if force || target != screen {
-            screen = target
-            refreshFrame(animated: !force)
+    private func refreshAll(animated: Bool = true, mode: IslandMode? = nil,
+                            showAll: Bool? = nil, bubbleCount: Int? = nil) {
+        for slot in slots.values {
+            refresh(slot, animated: animated, mode: mode, showAll: showAll, bubbleCount: bubbleCount)
         }
     }
 
-    private func refreshFrame(animated: Bool = true, mode: IslandMode? = nil,
-                              showAll: Bool? = nil, bubbleCount: Int? = nil) {
-        guard let screen else { return }
-        model.maxHeight = screen.frame.height * 0.5
+    private func refresh(_ slot: Slot, animated: Bool, mode: IslandMode?,
+                         showAll: Bool?, bubbleCount: Int?) {
+        let expanded = model.expandedDisplay == slot.displayID
+        let count = bubbleCount ?? model.bubbles.count
+        let visible = expanded || (showsBubbles(slot.displayID) && (count > 0 || model.showsMuteCounter))
 
-        let size = model.size(mode: mode ?? model.mode,
+        slot.pending?.cancel()
+        slot.pending = nil
+        let panel = slot.panel
+
+        guard visible else {
+            // Wait for the bubbles to finish animating out before hiding the window.
+            if panel.isVisible {
+                let work = DispatchWorkItem { [weak panel] in panel?.orderOut(nil) }
+                slot.pending = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? IslandController.animDuration + 0.02 : 0),
+                                              execute: work)
+            }
+            return
+        }
+
+        let screen = slot.screen
+        if expanded { model.maxHeight = screen.frame.height * 0.5 }
+        let size = model.size(mode: expanded ? (mode ?? model.mode) : .idle,
                               showAll: showAll ?? model.showAll,
-                              bubbleCount: bubbleCount ?? model.bubbles.count)
+                              bubbleCount: count)
         // Always centred on the display. The AI column widens the island on both sides.
-        let anchorWidth = size.width
-        let islandX = screen.frame.midX - anchorWidth / 2
+        let islandX = screen.frame.midX - size.width / 2
         let top = screen.visibleFrame.maxY - topGap
 
         let frame = NSRect(
@@ -177,18 +252,18 @@ final class IslandController {
             width: size.width + sidePad * 2,
             height: size.height + bottomPad
         )
-        guard !panel.frame.equalTo(frame) else { return }
-
-        // The SwiftUI island animates its own height over animDuration. The window must not lag behind it:
-        // grow immediately, shrink only after the animation has finished.
-        shrinkWork?.cancel()
-        let growing = frame.height > panel.frame.height || frame.width > panel.frame.width
-        if !animated || growing || !panel.isVisible {
-            panel.setFrame(frame, display: true)
-        } else {
-            let work = DispatchWorkItem { [weak self] in self?.panel.setFrame(frame, display: true) }
-            shrinkWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + IslandController.animDuration + 0.02, execute: work)
+        if !panel.frame.equalTo(frame) {
+            // The SwiftUI island animates its own height over animDuration. The window must not lag behind it:
+            // grow immediately, shrink only after the animation has finished.
+            let growing = frame.height > panel.frame.height || frame.width > panel.frame.width
+            if !animated || growing || !panel.isVisible {
+                panel.setFrame(frame, display: true)
+            } else {
+                let work = DispatchWorkItem { [weak panel] in panel?.setFrame(frame, display: true) }
+                slot.pending = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + IslandController.animDuration + 0.02, execute: work)
+            }
         }
+        if !panel.isVisible { panel.orderFrontRegardless() }
     }
 }

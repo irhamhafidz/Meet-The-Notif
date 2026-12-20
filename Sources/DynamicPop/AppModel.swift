@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreGraphics
 
 enum IslandMode: Equatable { case idle, expanded }
 
@@ -34,6 +35,10 @@ final class AppModel: ObservableObject {
     @Published var showAll = true
     @Published var openGroups: Set<String> = []
     @Published private(set) var mode: IslandMode = .idle
+    /// The display the full island is open on. Other displays only show push bubbles.
+    @Published var expandedDisplay: CGDirectDisplayID?
+    /// The display the user is working on right now. Set by the island controller.
+    var activeDisplay: CGDirectDisplayID?
     /// Which content is drawn. Lags behind `mode` while closing, so the expanded content shrinks
     /// with the island (the reverse of opening) and is only swapped once the shrink has finished.
     @Published private(set) var shownMode: IslandMode = .idle
@@ -164,12 +169,12 @@ final class AppModel: ObservableObject {
 
     // MARK: - Hover / pin
 
-    func setHover(_ on: Bool) {
+    func setHover(_ on: Bool, display: CGDirectDisplayID? = nil) {
         hovering = on
         if on {
             hideWork?.cancel()
             clearBubbles()
-            open()
+            open(display: display)
         } else {
             let work = DispatchWorkItem { [weak self] in
                 guard let self, !self.pinned, !self.hovering else { return }
@@ -193,9 +198,14 @@ final class AppModel: ObservableObject {
     }
 
     /// Opening: content and size switch together; the window grows first (see IslandController).
-    private func open() {
+    private func open(display: CGDirectDisplayID? = nil) {
         contentWork?.cancel()
         openedAt = Date()
+        if let display {
+            expandedDisplay = display
+        } else if expandedDisplay == nil {
+            expandedDisplay = activeDisplay ?? CGMainDisplayID()
+        }
         mode = .expanded
         shownMode = .expanded
     }
@@ -208,6 +218,7 @@ final class AppModel: ObservableObject {
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.mode == .idle else { return }
             self.shownMode = .idle
+            self.expandedDisplay = nil
         }
         contentWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + IslandController.animDuration + 0.02, execute: work)
