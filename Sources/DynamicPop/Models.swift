@@ -99,3 +99,15 @@ struct NotifGroup: Identifiable {
 
     var latest: NotifItem { items[0] }
 }
+
+/// The time label on a notification: "Today 14.52" or "Yesterday 14.52" within a day,
+/// and the full date and time once it is older than a day.
+enum NotifTime {
+    static func label(_ date: Date, now: Date = Date()) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if now.timeIntervalSince(date) < 86_400 {
+            return (Calendar.current.isDate(date, inSameDayAs: now) ? "Today " : "Yesterday ") + time
+        }
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+}
