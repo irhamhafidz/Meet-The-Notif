@@ -71,6 +71,7 @@ struct KeyboardBacklightButton: View {
         Button {
             model.toggle()
         } label: {
+            VStack(spacing: 4) {
             ZStack {
                 Circle().stroke(.white.opacity(0.12), lineWidth: 5)
                 Circle()
@@ -84,6 +85,12 @@ struct KeyboardBacklightButton: View {
                     .animation(.easeInOut(duration: 0.3), value: model.on)
             }
             .frame(width: 46, height: 46)
+            Text("Backlight")
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.white.opacity(0.7))
+                .lineLimit(1)
+                .fixedSize()
+            }
         }
         .buttonStyle(.plain)
         .disabled(!model.available)

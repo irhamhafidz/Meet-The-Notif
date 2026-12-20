@@ -851,15 +851,15 @@ struct MonitorRow: View {
     let stats: SystemStats.Snapshot
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 14) {
             Ring(title: "CPU", value: stats.cpu, label: "\(Int(stats.cpu * 100))%")
             Ring(title: "Memory", value: stats.memory, label: "\(Int(stats.memory * 100))%")
             Ring(title: stats.charging ? "Charging" : "Battery",
                  value: stats.battery ?? 0,
                  label: stats.battery.map { "\(Int($0 * 100))%" } ?? "—")
+            KeyboardBacklightButton()
             PrivacyStatus(stats: stats)
             BatteryCard(stats: stats)
-            KeyboardBacklightButton()
         }
         .padding(.horizontal, 16)
         .frame(height: AppModel.monitorH)
@@ -953,7 +953,8 @@ struct Ring: View {
     let label: String
 
     var body: some View {
-        HStack(spacing: 8) {
+        // Title sits small under the ring, so each ring stays narrow.
+        VStack(spacing: 4) {
             ZStack {
                 Circle().stroke(.white.opacity(0.12), lineWidth: 5)
                 Circle()
@@ -966,8 +967,10 @@ struct Ring: View {
             }
             .frame(width: 46, height: 46)
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.white.opacity(0.7))
+                .lineLimit(1)
+                .fixedSize()
         }
     }
 }
