@@ -851,22 +851,15 @@ struct MonitorRow: View {
     let stats: SystemStats.Snapshot
 
     var body: some View {
-        // Each item takes an equal share of the row, so the gaps are even and the row stays inside the island.
-        HStack(spacing: 0) {
+        HStack(spacing: 18) {
             Ring(title: "CPU", value: stats.cpu, label: "\(Int(stats.cpu * 100))%")
-                .frame(maxWidth: .infinity)
             Ring(title: "Memory", value: stats.memory, label: "\(Int(stats.memory * 100))%")
-                .frame(maxWidth: .infinity)
             Ring(title: stats.charging ? "Charging" : "Battery",
                  value: stats.battery ?? 0,
                  label: stats.battery.map { "\(Int($0 * 100))%" } ?? "—")
-                .frame(maxWidth: .infinity)
             KeyboardBacklightButton()
-                .frame(maxWidth: .infinity)
             PrivacyStatus(stats: stats)
-                .frame(maxWidth: .infinity)
             BatteryCard(stats: stats)
-                .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 16)
         .frame(height: AppModel.monitorH)
