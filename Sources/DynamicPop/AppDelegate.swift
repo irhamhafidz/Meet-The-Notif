@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 /// Menu bar item + wiring between the local API, the model and the island.
 @MainActor
@@ -147,11 +148,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(layoutItem)
 
         menu.addItem(.separator())
+        add(menu, "Launch at Login", checked: Self.launchAtLoginEnabled) { Self.toggleLaunchAtLogin() }
         add(menu, "Clear all notifications") { [weak self] in self?.model.clearAll() }
 
         let quit = NSMenuItem(title: "Quit PeekDown", action: #selector(NSApplication.terminate(_:)),
                               keyEquivalent: "q")
         menu.addItem(quit)
+    }
+
+    private static var launchAtLoginEnabled: Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    /// Registers or unregisters PeekDown as a login item (macOS 13+). The user can also change it
+    /// in System Settings → General → Login Items.
+    private static func toggleLaunchAtLogin() {
+        do {
+            if launchAtLoginEnabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            NSLog("PeekDown: launch at login change failed: %@", error.localizedDescription)
+        }
     }
 
     private func add(_ menu: NSMenu, _ title: String, checked: Bool = false,
