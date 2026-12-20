@@ -450,9 +450,11 @@ final class AppModel: ObservableObject {
             // Only a detail sent with this update is shown. The stored detail can be a leftover like "Ready".
             let fallback = state == .done ? "Task finished" : "Needs your action"
             let text = [detail, tool.task].compactMap { $0 }.first { !$0.isEmpty } ?? fallback
+            // The title shows the tool and the room, e.g. "Codex · Lanjutkan pengujian".
             let room = tool.room.isEmpty ? tool.name : tool.room
+            let title = room == tool.name ? tool.name : "\(tool.name) · \(room)"
             let item = NotifItem(app: tool.name, bundleID: nil, conversation: room,
-                                 sender: tool.name, text: text, kind: .ai)
+                                 sender: title, text: text, kind: .ai)
             addNotification(item, popupOnly: true)
         }
         return true
