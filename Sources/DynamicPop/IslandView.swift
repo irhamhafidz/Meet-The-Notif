@@ -416,13 +416,8 @@ struct NotifCard: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Spacer(minLength: 6)
-                    Text(NotifTime.label(item.date))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.45))
-                        .lineLimit(1)
-                        .fixedSize()
+                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity)   // fill the text column so the time sits at its right edge
                 if let group = item.group {
                     Text(group)
                         .font(.system(size: 10.5))
@@ -436,6 +431,11 @@ struct NotifCard: View {
             }
             VStack(alignment: .trailing, spacing: 6) {
                 IconButton(symbol: "xmark") { model.clear(item.id) }
+                Text(NotifTime.label(item.date))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .lineLimit(1)
+                    .fixedSize()
                 if item.supportsMarkRead {
                     if showingRead {
                         Text("Read")
