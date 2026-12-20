@@ -469,7 +469,7 @@ final class AppModel: ObservableObject {
             let room = record.room.isEmpty ? toolName : record.room
             let title = room == toolName ? toolName : "\(toolName) · \(room)"
             let item = NotifItem(app: toolName, bundleID: ai[idx].bundleID, conversation: room,
-                                 sender: title, text: text, kind: .ai)
+                                 sender: title, text: text, kind: .ai, aiState: state)
             addNotification(item, popupOnly: true)
         }
         return true

@@ -202,10 +202,17 @@ struct BubbleView: View {
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
                 }
-                Text(item.text)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .lineLimit(1)
+                if let status = item.aiStatusLabel {
+                    Text(status.text)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(status.color)
+                        .lineLimit(1)
+                } else {
+                    Text(item.text)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(1)
+                }
             }
         }
         .padding(.horizontal, 14)
@@ -447,10 +454,17 @@ struct NotifCard: View {
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
                 }
-                Text(item.text)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .lineLimit(2)
+                if let status = item.aiStatusLabel {
+                    Text(status.text)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(status.color)
+                        .lineLimit(1)
+                } else {
+                    Text(item.text)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(2)
+                }
             }
             VStack(alignment: .trailing, spacing: 6) {
                 // Cards inside a group don't get their own X: the group's Clear and Mark as read cover them.

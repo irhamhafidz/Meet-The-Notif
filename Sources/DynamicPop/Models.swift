@@ -93,6 +93,17 @@ struct NotifItem: Identifiable, Equatable {
     /// Group chat name, when the message came from a group. `sender` is then the person who wrote it.
     var group: String? = nil
     var isRead = false
+    /// For AI notifications: finished or waiting for action. The line under the title shows it instead of the text.
+    var aiState: AIState? = nil
+
+    /// The status line shown instead of the text: "Task Complete" in green, "Needs action" in orange.
+    var aiStatusLabel: (text: String, color: Color)? {
+        switch aiState {
+        case .done: return ("Task Complete", Theme.accent)
+        case .needsAction: return ("Needs action", .orange)
+        default: return nil
+        }
+    }
 
     /// Only messaging apps get a "Mark as read" action.
     var supportsMarkRead: Bool { app == "WhatsApp" }
