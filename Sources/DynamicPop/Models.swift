@@ -47,6 +47,8 @@ struct AITool: Identifiable, Equatable {
     var state: AIState
     var detail: String
     var updated: Date
+    /// The task being worked on, taken from the prompt when it starts. Used as the text of finish notifications.
+    var task: String = ""
 }
 
 struct MediaState: Equatable {
