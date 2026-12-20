@@ -130,7 +130,7 @@ struct BubbleStack: View {
     var body: some View {
         VStack(spacing: 6) {
             ForEach(model.bubbles) { item in
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
                     BubbleView(item: item)
                     // Push notifications are plain: no close button, no Mark as read. Just the time.
                     Text(NotifTime.label(item))
