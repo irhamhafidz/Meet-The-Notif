@@ -459,6 +459,7 @@ final class AppModel: ObservableObject {
             || now.timeIntervalSince($0.value.updated) < Self.aiSessionMemory }
         aiSessions[id] = sessions
         refreshAI(idx)
+        scheduleAIIdle(id, after: state)
 
         // Completion and "needs action" both notify once per session, on the transition into that state.
         if (state == .done || state == .needsAction) && previous != state {
@@ -472,6 +473,29 @@ final class AppModel: ObservableObject {
             addNotification(item, popupOnly: true)
         }
         return true
+    }
+
+    /// After 5 minutes without a new event, finished sessions are forgotten and the card goes back to idle.
+    private var aiIdleWork: [String: DispatchWorkItem] = [:]
+    private static let aiIdleDelay: TimeInterval = 5 * 60
+
+    private func scheduleAIIdle(_ id: String, after state: AIState) {
+        aiIdleWork[id]?.cancel()
+        aiIdleWork[id] = nil
+        guard state == .done || state == .error else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.idleAI(id)
+        }
+        aiIdleWork[id] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.aiIdleDelay, execute: work)
+    }
+
+    private func idleAI(_ id: String) {
+        aiIdleWork[id] = nil
+        guard var sessions = aiSessions[id], let idx = ai.firstIndex(where: { $0.id == id }) else { return }
+        sessions = sessions.filter { $0.value.state.isBusy || $0.value.state == .needsAction }
+        aiSessions[id] = sessions
+        refreshAI(idx)
     }
 
     /// The card shows the most urgent session: needs action, then a running one, then the latest finished one.
