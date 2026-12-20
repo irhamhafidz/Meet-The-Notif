@@ -864,13 +864,18 @@ struct MonitorRow: View {
     let stats: SystemStats.Snapshot
 
     var body: some View {
-        HStack(spacing: 18) {
+        // Each ring gets a fixed column, so the titles under them have room and do not run into each other.
+        HStack(spacing: 12) {
             Ring(title: "CPU", value: stats.cpu, label: "\(Int(stats.cpu * 100))%")
+                .frame(width: 60)
             Ring(title: "Memory", value: stats.memory, label: "\(Int(stats.memory * 100))%")
+                .frame(width: 60)
             Ring(title: stats.charging ? "Charging" : "Battery",
                  value: stats.battery ?? 0,
                  label: stats.battery.map { "\(Int($0 * 100))%" } ?? "—")
+                .frame(width: 60)
             KeyboardBacklightButton()
+                .frame(width: 60)
             PrivacyStatus(stats: stats)
             BatteryCard(stats: stats)
         }
@@ -934,9 +939,10 @@ struct BatteryCard: View {
                 Text("Power Source: \(stats.onAC ? "Power Adapter" : "Battery")")
                     .font(.system(size: 10))
                     .foregroundStyle(.white.opacity(0.55))
+                // Green when fully charged, orange while it is still charging or on battery.
                 Text(statusLine)
-                    .font(.system(size: 10, weight: stats.charging ? .semibold : .regular))
-                    .foregroundStyle(stats.charging ? Theme.accent : .white.opacity(0.55))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isFullyCharged ? Theme.accent : .orange)
             }
         }
         .lineLimit(1)
@@ -946,8 +952,12 @@ struct BatteryCard: View {
         .background(CardBackground())
     }
 
+    private var isFullyCharged: Bool {
+        stats.fullyCharged || (stats.onAC && (stats.battery ?? 0) >= 1)
+    }
+
     private var statusLine: String {
-        if stats.fullyCharged || (stats.onAC && (stats.battery ?? 0) >= 1) { return "Fully Charged" }
+        if isFullyCharged { return "Fully Charged" }
         if stats.charging {
             return stats.minutesToFull.map { "\(duration($0)) until full" } ?? "Charging, estimating time to full"
         }
