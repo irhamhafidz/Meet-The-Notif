@@ -445,11 +445,11 @@ final class AppModel: ObservableObject {
         // Completion and "needs action" both notify once, on the transition into that state.
         if (state == .done || state == .needsAction) && previous != state {
             let tool = ai[idx]
+            // Only a detail sent with this update is shown. The stored detail can be a leftover like "Ready".
             let fallback = state == .done ? "Task finished" : "Needs your action"
+            let text = (detail?.isEmpty == false) ? detail! : fallback
             let item = NotifItem(app: tool.name, bundleID: nil, conversation: tool.name,
-                                 sender: tool.name,
-                                 text: tool.detail.isEmpty ? fallback : tool.detail,
-                                 kind: .ai)
+                                 sender: tool.name, text: text, kind: .ai)
             addNotification(item, popupOnly: true)
         }
         return true
