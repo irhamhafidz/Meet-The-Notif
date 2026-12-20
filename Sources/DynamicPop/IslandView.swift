@@ -387,7 +387,6 @@ struct GroupCard: View {
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .rotationEffect(.degrees(isOpen ? 90 : 0))
-            IconButton(symbol: "xmark") { model.clear(group: group.id) }
         }
         .padding(14)
         .background(NotifBox())
@@ -438,7 +437,8 @@ struct NotifCard: View {
                     .foregroundStyle(.white.opacity(0.45))
                     .lineLimit(1)
                     .fixedSize()
-                if !indented {
+                // Only cards with no other way out get an X: Mark as read covers WhatsApp, and grouped cards are cleared with the group.
+                if !indented && !item.supportsMarkRead {
                     IconButton(symbol: "xmark") { model.clear(item.id) }
                 }
                 if item.supportsMarkRead {
