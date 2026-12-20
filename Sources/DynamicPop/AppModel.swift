@@ -451,8 +451,9 @@ final class AppModel: ObservableObject {
         if state == .thinking {
             // A new prompt starts a new task in this session.
             record.task = detail ?? ""
-            if let room, !room.isEmpty { record.room = room }
         }
+        // The room comes with every event, so a finish still has it after the app was restarted mid-task.
+        if let room, !room.isEmpty { record.room = room }
         sessions[key] = record
         // Forget finished sessions after a while, so the list stays small.
         sessions = sessions.filter { $0.value.state.isBusy || $0.value.state == .needsAction
