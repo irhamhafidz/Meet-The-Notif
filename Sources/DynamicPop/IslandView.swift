@@ -851,7 +851,7 @@ struct MonitorRow: View {
     let stats: SystemStats.Snapshot
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 18) {
             Ring(title: "CPU", value: stats.cpu, label: "\(Int(stats.cpu * 100))%")
             Ring(title: "Memory", value: stats.memory, label: "\(Int(stats.memory * 100))%")
             Ring(title: stats.charging ? "Charging" : "Battery",
