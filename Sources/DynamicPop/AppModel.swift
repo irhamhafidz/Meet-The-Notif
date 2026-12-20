@@ -109,6 +109,18 @@ final class AppModel: ObservableObject {
     /// The player row only takes space while something is playing.
     var playerRowH: CGFloat { media == nil ? 0 : AppModel.playerH }
 
+    /// Which display a push bubble goes to. Messaging bubbles only show on extended displays.
+    /// Other pop-ups show on the main display only while it is the active one; extended displays always get them.
+    func showsBubble(_ item: NotifItem, on display: CGDirectDisplayID) -> Bool {
+        let isMain = display == CGMainDisplayID()
+        if item.supportsMarkRead { return !isMain }
+        return !isMain || display == activeDisplay
+    }
+
+    func bubbles(on display: CGDirectDisplayID, in list: [NotifItem]) -> [NotifItem] {
+        list.filter { showsBubble($0, on: display) }
+    }
+
     var rightAIVisible: Bool { mode == .expanded && aiPlacement == .rightPanel && aiOpen }
 
     var monitorRowH: CGFloat { monitorOpen ? AppModel.monitorH : 0 }

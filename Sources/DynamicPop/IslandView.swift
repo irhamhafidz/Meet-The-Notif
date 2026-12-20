@@ -9,7 +9,7 @@ struct IslandSlot: View {
     let displayID: CGDirectDisplayID
 
     var body: some View {
-        IslandView(model: model, bubblesOnly: model.expandedDisplay != displayID)
+        IslandView(model: model, bubblesOnly: model.expandedDisplay != displayID, displayID: displayID)
     }
 }
 
@@ -17,18 +17,26 @@ struct IslandView: View {
     @ObservedObject var model: AppModel
     /// Other displays: always the closed state, so only the push bubbles (and mute counter) show.
     var bubblesOnly = false
+    var displayID: CGDirectDisplayID?
+
+    /// Bubbles this display shows. The open island shows the full list.
+    private var bubbles: [NotifItem] {
+        guard bubblesOnly, let displayID else { return model.bubbles }
+        return model.bubbles(on: displayID, in: model.bubbles)
+    }
 
     var body: some View {
         let mode: IslandMode = bubblesOnly ? .idle : model.mode
+        let bubbles = self.bubbles
         let size = bubblesOnly
-            ? model.size(mode: .idle, showAll: model.showAll, bubbleCount: model.bubbles.count)
+            ? model.size(mode: .idle, showAll: model.showAll, bubbleCount: bubbles.count)
             : model.islandSize
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 Glass(radius: mode == .expanded ? 26 : size.height / 2)
                     // Closed with no bubbles: the glass fades out quickly as the island starts to close,
                     // so no empty box lingers while the shrink finishes.
-                    .opacity(mode == .idle && model.bubbles.isEmpty && !model.showsMuteCounter ? 0 : 1)
+                    .opacity(mode == .idle && bubbles.isEmpty && !model.showsMuteCounter ? 0 : 1)
                     .animation(.easeIn(duration: 0.12), value: mode)
                 // Content is clipped to the animated height, so the list is revealed as the island grows.
                 content
@@ -51,7 +59,7 @@ struct IslandView: View {
     @ViewBuilder private var content: some View {
         // shownMode lags behind mode while closing, so the content shrinks with the island.
         switch bubblesOnly ? .idle : model.shownMode {
-        case .idle: IdleView(model: model)
+        case .idle: IdleView(model: model, bubbles: bubbles)
         case .expanded:
             // Closing: the text fades out quickly while the glass keeps shrinking, so no title is left behind.
             ExpandedView(model: model)
@@ -97,10 +105,12 @@ struct Glass: View {
 
 struct IdleView: View {
     @ObservedObject var model: AppModel
+    /// The bubbles this display shows (see AppModel.bubbles(on:in:)).
+    var bubbles: [NotifItem]
 
     var body: some View {
-        if !model.bubbles.isEmpty {
-            BubbleStack(model: model)
+        if !bubbles.isEmpty {
+            BubbleStack(model: model, items: bubbles)
         } else if model.showsMuteCounter {
             muteCounter
         } else {
@@ -141,10 +151,11 @@ struct IdleView: View {
 /// Recent notifications stacked downward under the closed pill (newest on top, max 5).
 struct BubbleStack: View {
     @ObservedObject var model: AppModel
+    let items: [NotifItem]
 
     var body: some View {
         VStack(spacing: 6) {
-            ForEach(model.bubbles) { item in
+            ForEach(items) { item in
                 HStack(alignment: .center, spacing: 8) {
                     BubbleView(item: item)
                     // Push notifications are plain: no close button, no Mark as read. Just the time.
@@ -1070,14 +1081,22 @@ struct ItemAvatar: View {
     var body: some View {
         if item.kind == .message && item.conversation != item.app {
             ZStack(alignment: .bottomTrailing) {
-                Circle()
-                    .fill(Theme.avatarColor(for: item.conversation))
-                    .frame(width: size, height: size)
-                    .overlay(
-                        Text(item.initials)
-                            .font(.system(size: size * 0.38, weight: .semibold))
-                            .foregroundStyle(.white)
-                    )
+                if let photo = WhatsAppAvatars.image(for: item) {
+                    Image(nsImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size, height: size)
+                        .clipShape(Circle())
+                } else {
+                    Circle()
+                        .fill(Theme.avatarColor(for: item.conversation))
+                        .frame(width: size, height: size)
+                        .overlay(
+                            Text(item.initials)
+                                .font(.system(size: size * 0.38, weight: .semibold))
+                                .foregroundStyle(.white)
+                        )
+                }
                 AppIconView(bundleID: item.bundleID, symbol: "bubble.left.fill", size: size * 0.44)
                     .offset(x: 3, y: 3)
             }

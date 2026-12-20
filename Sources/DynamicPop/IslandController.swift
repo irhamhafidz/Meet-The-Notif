@@ -116,7 +116,7 @@ final class IslandController {
             .store(in: &cancellables)
 
         model.$bubbles
-            .sink { [weak self] newValue in self?.refreshAll(bubbleCount: newValue.count) }
+            .sink { [weak self] newValue in self?.refreshAll(bubbles: newValue) }
             .store(in: &cancellables)
 
         NotificationCenter.default.addObserver(
@@ -142,11 +142,6 @@ final class IslandController {
     static func displayID(_ screen: NSScreen) -> CGDirectDisplayID? {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
             .map { CGDirectDisplayID($0.uint32Value) }
-    }
-
-    /// Bubbles always show on extra displays. The main display only shows them while it is the active one.
-    private func showsBubbles(_ id: CGDirectDisplayID) -> Bool {
-        id != CGMainDisplayID() || id == model.activeDisplay
     }
 
     /// Keeps one panel per connected display, in step with the display setup.
@@ -210,17 +205,19 @@ final class IslandController {
     }
 
     private func refreshAll(animated: Bool = true, mode: IslandMode? = nil,
-                            showAll: Bool? = nil, bubbleCount: Int? = nil) {
+                            showAll: Bool? = nil, bubbles: [NotifItem]? = nil) {
         for slot in slots.values {
-            refresh(slot, animated: animated, mode: mode, showAll: showAll, bubbleCount: bubbleCount)
+            refresh(slot, animated: animated, mode: mode, showAll: showAll, bubbles: bubbles)
         }
     }
 
     private func refresh(_ slot: Slot, animated: Bool, mode: IslandMode?,
-                         showAll: Bool?, bubbleCount: Int?) {
+                         showAll: Bool?, bubbles: [NotifItem]?) {
         let expanded = model.expandedDisplay == slot.displayID
-        let count = bubbleCount ?? model.bubbles.count
-        let visible = expanded || (showsBubbles(slot.displayID) && (count > 0 || model.showsMuteCounter))
+        // The bubbles this display shows. The mute counter goes to the display in use.
+        let slotBubbles = model.bubbles(on: slot.displayID, in: bubbles ?? model.bubbles)
+        let count = slotBubbles.count
+        let visible = expanded || count > 0 || (model.showsMuteCounter && slot.displayID == model.activeDisplay)
 
         slot.pending?.cancel()
         slot.pending = nil
