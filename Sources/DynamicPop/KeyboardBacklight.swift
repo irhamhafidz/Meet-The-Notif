@@ -43,11 +43,21 @@ struct KeyboardBacklightButton: View {
             let next: Float = (KeyboardBacklight.level() ?? 0) > 0 ? 0 : 1
             KeyboardBacklight.set(next)
         } label: {
-            Image(systemName: on ? "keyboard.fill" : "keyboard")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(on ? Theme.accent : .white.opacity(0.7))
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(.white.opacity(on ? 0.16 : 0.08)))
+            HStack(spacing: 8) {
+                Image(systemName: on ? "keyboard.fill" : "keyboard")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(on ? Theme.accent : .white.opacity(0.7))
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(.white.opacity(on ? 0.16 : 0.08)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Keyboard")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(level == nil ? "Not available" : (on ? "Backlight On" : "Backlight Off"))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(on ? Theme.accent : .white.opacity(0.5))
+                }
+            }
         }
         .buttonStyle(.plain)
         .disabled(level == nil)
