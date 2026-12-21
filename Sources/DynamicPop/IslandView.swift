@@ -102,7 +102,8 @@ struct Glass: View {
                                startPoint: .top, endPoint: .bottom),
                 lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.4), radius: 14, y: 8)
+        // No drop shadow: it is re-blurred on every frame of the open/close animation, and the window has no
+        // system shadow to fall back on, so this is the heaviest part of the animation.
     }
 }
 
@@ -1045,7 +1046,8 @@ struct NotifBox: View {
                                    startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.7)
             )
-            .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
+            // No drop shadow here: a blurred shadow on every box is redrawn each frame while the list animates,
+            // and that is what made the boxes lag behind the glass over a busy window.
     }
 }
 
