@@ -40,7 +40,7 @@ struct IslandView: View {
                     // Opening fades the glass in over the same time as the content, so no bare grey glass shows
                     // first (most visible over a bright page). Closing stays quick.
                     .animation(mode == .expanded
-                               ? .easeInOut(duration: IslandController.animDuration)
+                               ? .easeOut(duration: IslandController.openFadeDuration)
                                : .easeIn(duration: 0.12), value: mode)
                 // Content is clipped to the animated height, so the list is revealed as the island grows.
                 content
@@ -76,7 +76,7 @@ struct IslandView: View {
                 // Opening: the content uses the same duration and curve as the glass, with no delay, so the
                 // boxes arrive together with the background. Closing stays quick (no leftover text).
                 .animation(model.mode == .expanded
-                           ? .easeInOut(duration: IslandController.animDuration)
+                           ? .easeOut(duration: IslandController.openFadeDuration)
                            : .easeIn(duration: 0.12), value: model.mode)
         }
     }

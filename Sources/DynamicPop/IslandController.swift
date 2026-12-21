@@ -93,6 +93,8 @@ final class IslandController {
 
     /// Shared with the SwiftUI island so the window and the content move together.
     static let animDuration: Double = 0.3
+    /// Opening fade for the glass and its content: shorter than the size animation, so the panel is readable early.
+    static let openFadeDuration: Double = 0.2
 
     private let sidePad: CGFloat = 16       // room for the shadow
     private let bottomPad: CGFloat = 24
