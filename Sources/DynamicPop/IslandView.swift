@@ -405,7 +405,8 @@ struct GroupCard: View {
                         .padding(.vertical, 1)
                         .background(Capsule().fill(Theme.accent))
                 }
-                Text("\(group.latest.sender): \(group.latest.text)")
+                // Group chats need the sender's name here; a direct chat already shows it in the title.
+                Text(group.latest.group == nil ? group.latest.text : "\(group.latest.sender): \(group.latest.text)")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.white.opacity(0.7))
                     .lineLimit(1)
