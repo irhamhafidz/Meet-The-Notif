@@ -238,10 +238,11 @@ final class AppModel: ObservableObject {
         } else if expandedDisplay == nil {
             expandedDisplay = activeDisplay ?? CGMainDisplayID()
         }
+        // Start hidden before anything else changes. mode is observed synchronously (the window is shown from
+        // that change), so revealing must already be true then, or the first frame shows the full island (the blink).
+        revealing = true
         mode = .expanded
         shownMode = .expanded
-        // Start hidden, then fade the whole island in on the next run loop (the mirror of closing).
-        revealing = true
         DispatchQueue.main.async { [weak self] in
             withAnimation(.easeInOut(duration: IslandController.openFadeDuration)) { self?.revealing = false }
         }
