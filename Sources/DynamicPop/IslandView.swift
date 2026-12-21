@@ -64,7 +64,11 @@ struct IslandView: View {
             // Closing: the text fades out quickly while the glass keeps shrinking, so no title is left behind.
             ExpandedView(model: model)
                 .opacity(model.mode == .expanded ? 1 : 0)
-                .animation(.easeIn(duration: 0.12), value: model.mode)
+                // Opening: the content fades in on the same curve as the glass, starting a little later,
+                // so the boxes don't appear ahead of the background. Closing stays quick (no leftover text).
+                .animation(model.mode == .expanded
+                           ? .easeInOut(duration: IslandController.animDuration).delay(0.06)
+                           : .easeIn(duration: 0.12), value: model.mode)
         }
     }
 
