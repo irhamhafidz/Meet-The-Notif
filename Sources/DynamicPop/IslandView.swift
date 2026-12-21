@@ -37,11 +37,9 @@ struct IslandView: View {
                     // Closed with no bubbles: the glass fades out quickly as the island starts to close,
                     // so no empty box lingers while the shrink finishes.
                     .opacity(mode == .idle && bubbles.isEmpty && !model.showsMuteCounter ? 0 : 1)
-                    // Opening fades the glass in over the same time as the content, so no bare grey glass shows
-                    // first (most visible over a bright page). Closing stays quick.
-                    .animation(mode == .expanded
-                               ? .easeOut(duration: IslandController.openFadeDuration)
-                               : .easeIn(duration: 0.12), value: mode)
+                    // Opening: the glass is fully opaque from the first frame and only grows. A glass that fades in
+                    // looks like a grey box over a bright page (e.g. Grafana). Closing stays quick.
+                    .animation(mode == .expanded ? nil : .easeIn(duration: 0.12), value: mode)
                 // Content is clipped to the animated height, so the list is revealed as the island grows.
                 content
                     .frame(width: size.width, height: size.height, alignment: .top)

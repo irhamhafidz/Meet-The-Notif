@@ -229,15 +229,13 @@ final class IslandController {
         let panel = slot.panel
 
         guard visible else {
-            // Wait for the bubbles to finish animating out before hiding the window.
-            if panel.isVisible {
-                let work = DispatchWorkItem { [weak panel] in panel?.orderOut(nil) }
-                slot.pending = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? IslandController.animDuration + 0.02 : 0),
-                                              execute: work)
-            }
+            // Keep the window on screen but click-through instead of ordering it out. A window that is shown
+            // again after being hidden draws its first frames with a stale layout (visible on bright pages
+            // like Grafana). Its content is empty while idle, so nothing shows and clicks pass through.
+            panel.ignoresMouseEvents = true
             return
         }
+        panel.ignoresMouseEvents = false
 
         let screen = slot.screen
         if expanded { model.maxHeight = screen.frame.height * 0.5 }
