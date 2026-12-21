@@ -66,13 +66,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if q["clear"] != nil || q["title"] == nil {
                 model.setMedia(nil)
             } else {
-                model.setMedia(MediaState(title: Self.clip(q["title"] ?? "", 200),
+                let title = Self.clip(q["title"] ?? "", 200)
+                let app = Self.clip(q["app"] ?? "", 40)
+                // kind=track or kind=video overrides the guess from the app name and title.
+                let isTrack = q["kind"].map { $0 == "track" } ?? MediaState.looksLikeTrack(bundleID: nil, app: app, title: title)
+                model.setMedia(MediaState(title: title,
                                           artist: Self.clip(q["artist"] ?? "", 200),
-                                          app: Self.clip(q["app"] ?? "", 40),
+                                          app: app,
                                           playing: q["playing"] != "0",
                                           elapsed: Double(q["elapsed"] ?? "") ?? 0,
                                           duration: Double(q["duration"] ?? "") ?? 0,
-                                          artworkPath: Self.artworkInCache(q["artwork"])))
+                                          artworkPath: Self.artworkInCache(q["artwork"]),
+                                          isTrack: isTrack))
             }
             return (200, "ok")
 

@@ -64,6 +64,7 @@ enum NowPlaying {
         let elapsed = (json["kMRMediaRemoteNowPlayingInfoElapsedTime"] as? Double) ?? 0
         let duration = (json["kMRMediaRemoteNowPlayingInfoDuration"] as? Double) ?? 0
 
+        let bundle = json["kMRMediaRemoteNowPlayingInfoClientBundleIdentifier"] as? String
         return MediaState(title: title,
                           artist: artist.isEmpty ? "Now Playing" : artist,
                           app: "Now Playing",
@@ -72,6 +73,7 @@ enum NowPlaying {
                           duration: duration,
                           artworkPath: artworkFile(title: title,
                                                    base64: json["kMRMediaRemoteNowPlayingInfoArtworkData"] as? String),
+                          isTrack: MediaState.looksLikeTrack(bundleID: bundle, app: "", title: title),
                           muted: false)
     }
 

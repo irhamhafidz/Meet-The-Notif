@@ -567,6 +567,13 @@ final class AppModel: ObservableObject {
         scheduleBrowserSync()
     }
 
+    /// Previous or next track, for songs. Videos and podcasts use seek(by:) instead.
+    func skipTrack(forward: Bool) {
+        guard media != nil else { return }
+        NowPlaying.send([forward ? "next" : "previous"])
+        scheduleBrowserSync()
+    }
+
     // MARK: - Browser sync
 
     private var browserBusy = false
@@ -646,6 +653,7 @@ final class AppModel: ObservableObject {
                               elapsed: Double(parts[1]) ?? 0,
                               duration: Double(parts[2]) ?? 0,
                               artworkPath: parts[3].isEmpty ? nil : parts[3],
+                              isTrack: MediaState.looksLikeTrack(bundleID: nil, app: "Browser", title: title),
                               muted: parts[4] == "1")
         // Skip the write when nothing changed (a paused video, for example), so the island doesn't re-render.
         if let current = media, current.title == next.title, current.playing == next.playing,

@@ -73,8 +73,22 @@ struct MediaState: Equatable {
     var elapsed: Double = 0          // seconds, as of `updated`
     var duration: Double = 0         // seconds, 0 when unknown
     var artworkPath: String? = nil   // image file path or http(s) URL (e.g. a video thumbnail)
+    var isTrack = false              // a song or music video: previous/next buttons instead of ±10 s
     var muted = false
     var updated = Date()
+
+    /// Music apps and music-video titles count as tracks. Podcast apps and plain videos don't.
+    static func looksLikeTrack(bundleID: String?, app: String, title: String) -> Bool {
+        let bundle = bundleID ?? ""
+        if ["com.apple.podcasts", "com.apple.TV"].contains(bundle) { return false }
+        if ["com.apple.Music", "com.apple.iTunes", "com.spotify.client", "com.tidal.desktop"].contains(bundle) {
+            return true
+        }
+        if ["music", "apple music", "spotify", "tidal"].contains(app.lowercased()) { return true }
+        let lower = title.lowercased()
+        return ["official music video", "official video", "official audio", "official live",
+                "official mv", "lyric"].contains { lower.contains($0) }
+    }
 }
 
 struct NotifItem: Identifiable, Equatable {

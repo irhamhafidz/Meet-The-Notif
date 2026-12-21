@@ -576,11 +576,19 @@ struct PlayerCard: View {
 
                     ZStack {
                         HStack(spacing: 26) {
-                            Button { model.seek(by: -10) } label: { Image(systemName: "gobackward.10") }
-                            Button { model.togglePlay() } label: {
-                                Image(systemName: media?.playing == true ? "pause.fill" : "play.fill")
+                            if media?.isTrack == true {
+                                Button { model.skipTrack(forward: false) } label: { Image(systemName: "backward.fill") }
+                                Button { model.togglePlay() } label: {
+                                    Image(systemName: media?.playing == true ? "pause.fill" : "play.fill")
+                                }
+                                Button { model.skipTrack(forward: true) } label: { Image(systemName: "forward.fill") }
+                            } else {
+                                Button { model.seek(by: -10) } label: { Image(systemName: "gobackward.10") }
+                                Button { model.togglePlay() } label: {
+                                    Image(systemName: media?.playing == true ? "pause.fill" : "play.fill")
+                                }
+                                Button { model.seek(by: 10) } label: { Image(systemName: "goforward.10") }
                             }
-                            Button { model.seek(by: 10) } label: { Image(systemName: "goforward.10") }
                         }
                         // One size for all three so the ±10 s buttons match play/pause.
                         .font(.system(size: 15, weight: .medium))
