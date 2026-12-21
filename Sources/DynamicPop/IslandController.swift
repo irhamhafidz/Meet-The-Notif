@@ -17,6 +17,9 @@ final class IslandPanel: NSPanel {
         hidesOnDeactivate = false
         isMovable = false
         isReleasedWhenClosed = false
+        // No system window animation: macOS would fade or move a copy of the window on its own, on top of the
+        // SwiftUI animation, which showed up as a ghost panel offset from the island when it closed.
+        animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
 
@@ -257,9 +260,9 @@ final class IslandController {
             // grow immediately, shrink only after the animation has finished.
             let growing = frame.height > panel.frame.height || frame.width > panel.frame.width
             if !animated || growing || !panel.isVisible {
-                panel.setFrame(frame, display: true)
+                panel.setFrame(frame, display: false)
             } else {
-                let work = DispatchWorkItem { [weak panel] in panel?.setFrame(frame, display: true) }
+                let work = DispatchWorkItem { [weak panel] in panel?.setFrame(frame, display: false) }
                 slot.pending = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + IslandController.animDuration + 0.02, execute: work)
             }
