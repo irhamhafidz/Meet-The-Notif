@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     /// Which content is drawn. Lags behind `mode` while closing, so the expanded content shrinks
     /// with the island (the reverse of opening) and is only swapped once the shrink has finished.
     @Published private(set) var shownMode: IslandMode = .idle
+    /// True for the first frame of opening, so the whole island can fade in as one piece (mirror of closing).
+    @Published private(set) var revealing = false
     private var contentWork: DispatchWorkItem?
     /// When the island last opened. Scrolling titles start again from the beginning on every open.
     var openedAt = Date()
@@ -238,6 +240,11 @@ final class AppModel: ObservableObject {
         }
         mode = .expanded
         shownMode = .expanded
+        // Start hidden, then fade the whole island in on the next run loop (the mirror of closing).
+        revealing = true
+        DispatchQueue.main.async { [weak self] in
+            withAnimation(.easeOut(duration: IslandController.openFadeDuration)) { self?.revealing = false }
+        }
     }
 
     /// Closing: the island shrinks first while the expanded content stays visible, then the content is

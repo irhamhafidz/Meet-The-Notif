@@ -53,8 +53,9 @@ struct IslandView: View {
         // Closing: the whole island fades out in one quick step, glass and content together, instead of the
         // glass shrinking while the boxes fade on their own. shownMode still shows the expanded content until
         // the close finishes, which is what keeps it fading in one piece.
-        .opacity(mode == .idle && model.shownMode == .expanded && !bubblesOnly ? 0 : 1)
+        .opacity(model.revealing || (mode == .idle && model.shownMode == .expanded && !bubblesOnly) ? 0 : 1)
         .animation(.easeIn(duration: 0.15), value: mode)
+        .animation(.easeOut(duration: IslandController.openFadeDuration), value: model.revealing)
         .scaleEffect(displayID.map { model.uiScale(for: $0) } ?? 1, anchor: .top)
         .animation(.easeInOut(duration: IslandController.animDuration), value: mode)
         // Idle size changes are bubble pop-ups, which use the faster duration; open/close keep animDuration.
@@ -73,9 +74,7 @@ struct IslandView: View {
                 .opacity(model.mode == .expanded ? 1 : 0)
                 // Opening: the content uses the same duration and curve as the glass, with no delay, so the
                 // boxes arrive together with the background. Closing stays quick (no leftover text).
-                .animation(model.mode == .expanded
-                           ? .easeOut(duration: IslandController.openFadeDuration)
-                           : .easeIn(duration: 0.12), value: model.mode)
+                .animation(model.mode == .expanded ? nil : .easeIn(duration: 0.12), value: model.mode)
         }
     }
 
