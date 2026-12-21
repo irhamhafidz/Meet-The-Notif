@@ -86,8 +86,9 @@ struct Glass: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
-            shape.fill(.ultraThinMaterial)
-            shape.fill(Color.black.opacity(0.66))
+            // A solid base instead of .ultraThinMaterial: live blur over a playing video is re-computed every frame.
+            shape.fill(Color(white: 0.13).opacity(0.92))
+            shape.fill(Color.black.opacity(0.5))
             shape.fill(LinearGradient(colors: [Theme.warm.opacity(0.16), Theme.warm.opacity(0)],
                                       startPoint: .topLeading, endPoint: .center))
             shape.fill(LinearGradient(colors: [Theme.accent.opacity(0.07), .clear],
@@ -1028,8 +1029,8 @@ struct NotifBox: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         shape
-            .fill(.ultraThinMaterial)
-            .overlay(shape.fill(Color.black.opacity(0.45)))
+            .fill(Color(white: 0.13).opacity(0.92))   // solid, not live blur (see Glass)
+            .overlay(shape.fill(Color.black.opacity(0.35)))
             .overlay(
                 shape.fill(LinearGradient(colors: [Theme.warm.opacity(0.14), Theme.warm.opacity(0)],
                                           startPoint: .topLeading, endPoint: .center))
