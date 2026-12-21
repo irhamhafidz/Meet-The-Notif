@@ -37,6 +37,8 @@ struct IslandView: View {
                     // Closed with no bubbles: the glass fades out quickly as the island starts to close,
                     // so no empty box lingers while the shrink finishes.
                     .opacity(mode == .idle && bubbles.isEmpty && !model.showsMuteCounter ? 0 : 1)
+                    .opacity(model.revealing ? 0 : 1)
+                    .animation(.easeOut(duration: IslandController.openFadeDuration), value: model.revealing)
                     // Opening: the glass grows on the island's curve. A nil animation here would also stop the
                     // glass from animating its size, so it snapped to full size (the one-frame blink).
                     // Closing stays quick.
@@ -56,9 +58,8 @@ struct IslandView: View {
         // Closing: the whole island fades out in one quick step, glass and content together, instead of the
         // glass shrinking while the boxes fade on their own. shownMode still shows the expanded content until
         // the close finishes, which is what keeps it fading in one piece.
-        .opacity(model.revealing || (mode == .idle && model.shownMode == .expanded && !bubblesOnly) ? 0 : 1)
+        .opacity(mode == .idle && model.shownMode == .expanded && !bubblesOnly ? 0 : 1)
         .animation(.easeInOut(duration: IslandController.openFadeDuration), value: mode)
-        .animation(.easeInOut(duration: IslandController.openFadeDuration), value: model.revealing)
         .scaleEffect(displayID.map { model.uiScale(for: $0) } ?? 1, anchor: .top)
         .animation(.easeInOut(duration: IslandController.animDuration), value: mode)
         // Idle size changes are bubble pop-ups, which use the faster duration; open/close keep animDuration.
@@ -74,7 +75,9 @@ struct IslandView: View {
         case .expanded:
             // Closing: the text fades out quickly while the glass keeps shrinking, so no title is left behind.
             ExpandedView(model: model)
-                .opacity(model.mode == .expanded ? 1 : 0)
+                .opacity(model.mode == .expanded && !model.revealing ? 1 : 0)
+                // Opening: the background grows first and the content fades in after it, so text never leads the glass.
+                .animation(model.revealing ? nil : .easeIn(duration: 0.22).delay(0.14), value: model.revealing)
                 // Opening: the content uses the same duration and curve as the glass, with no delay, so the
                 // boxes arrive together with the background. Closing stays quick (no leftover text).
                 .animation(model.mode == .expanded ? nil : .easeInOut(duration: IslandController.openFadeDuration), value: model.mode)
