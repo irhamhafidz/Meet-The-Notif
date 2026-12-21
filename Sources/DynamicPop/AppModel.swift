@@ -259,7 +259,9 @@ final class AppModel: ObservableObject {
             self.expandedDisplay = nil
         }
         contentWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + IslandController.animDuration + 0.02, execute: work)
+        // The content swap waits for the whole fade (same length as opening), so the content and the glass
+        // leave together. Swapping earlier cut the content while the glass was still on screen.
+        DispatchQueue.main.asyncAfter(deadline: .now() + IslandController.openFadeDuration + 0.02, execute: work)
     }
 
     // MARK: - Notifications

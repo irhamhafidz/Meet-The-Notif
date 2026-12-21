@@ -42,7 +42,7 @@ struct IslandView: View {
                     // Closing stays quick.
                     .animation(mode == .expanded
                                ? .easeInOut(duration: IslandController.animDuration)
-                               : .easeIn(duration: 0.12), value: mode)
+                               : .easeInOut(duration: IslandController.openFadeDuration), value: mode)
                 // Content is clipped to the animated height, so the list is revealed as the island grows.
                 content
                     .frame(width: size.width, height: size.height, alignment: .top)
@@ -57,7 +57,7 @@ struct IslandView: View {
         // glass shrinking while the boxes fade on their own. shownMode still shows the expanded content until
         // the close finishes, which is what keeps it fading in one piece.
         .opacity(model.revealing || (mode == .idle && model.shownMode == .expanded && !bubblesOnly) ? 0 : 1)
-        .animation(.easeIn(duration: 0.15), value: mode)
+        .animation(.easeInOut(duration: IslandController.openFadeDuration), value: mode)
         .animation(.easeInOut(duration: IslandController.openFadeDuration), value: model.revealing)
         .scaleEffect(displayID.map { model.uiScale(for: $0) } ?? 1, anchor: .top)
         .animation(.easeInOut(duration: IslandController.animDuration), value: mode)
@@ -77,7 +77,7 @@ struct IslandView: View {
                 .opacity(model.mode == .expanded ? 1 : 0)
                 // Opening: the content uses the same duration and curve as the glass, with no delay, so the
                 // boxes arrive together with the background. Closing stays quick (no leftover text).
-                .animation(model.mode == .expanded ? nil : .easeIn(duration: 0.12), value: model.mode)
+                .animation(model.mode == .expanded ? nil : .easeInOut(duration: IslandController.openFadeDuration), value: model.mode)
         }
     }
 
