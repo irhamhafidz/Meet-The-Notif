@@ -95,6 +95,8 @@ final class IslandController {
     static let animDuration: Double = 0.3
     /// Opening fade for the glass and its content: shorter than the size animation, so the panel is readable early.
     static let openFadeDuration: Double = 0.36
+    /// Opening only: how fast the glass fades in and when the content follows.
+    static let openRevealDuration: Double = 0.26
 
     private let sidePad: CGFloat = 16       // room for the shadow
     private let bottomPad: CGFloat = 24
