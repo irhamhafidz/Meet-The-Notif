@@ -55,7 +55,7 @@ struct IslandView: View {
         // the close finishes, which is what keeps it fading in one piece.
         .opacity(model.revealing || (mode == .idle && model.shownMode == .expanded && !bubblesOnly) ? 0 : 1)
         .animation(.easeIn(duration: 0.15), value: mode)
-        .animation(.easeOut(duration: IslandController.openFadeDuration), value: model.revealing)
+        .animation(.easeInOut(duration: IslandController.openFadeDuration), value: model.revealing)
         .scaleEffect(displayID.map { model.uiScale(for: $0) } ?? 1, anchor: .top)
         .animation(.easeInOut(duration: IslandController.animDuration), value: mode)
         // Idle size changes are bubble pop-ups, which use the faster duration; open/close keep animDuration.

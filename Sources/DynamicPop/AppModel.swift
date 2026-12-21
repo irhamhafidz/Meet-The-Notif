@@ -243,7 +243,7 @@ final class AppModel: ObservableObject {
         // Start hidden, then fade the whole island in on the next run loop (the mirror of closing).
         revealing = true
         DispatchQueue.main.async { [weak self] in
-            withAnimation(.easeOut(duration: IslandController.openFadeDuration)) { self?.revealing = false }
+            withAnimation(.easeInOut(duration: IslandController.openFadeDuration)) { self?.revealing = false }
         }
     }
 
